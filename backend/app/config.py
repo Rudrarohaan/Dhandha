@@ -1,0 +1,22 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "Business Saathi"
+    database_url: str = "sqlite:///./business_saathi.db"
+    secret_key: str = "dev-secret-change-before-prod"
+    access_token_expire_minutes: int = 60 * 24 * 7
+
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+
+    telegram_bot_token: str = ""
+    telegram_mode: str = "polling"  # "polling" | "webhook" | "disabled"
+    telegram_webhook_url: str = ""
+
+    default_anomaly_threshold_pct: int = 40
+
+
+settings = Settings()

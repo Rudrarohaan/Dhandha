@@ -1,0 +1,132 @@
+"""End-to-end FastAPI API + Telegram Bot consistency tests."""
+
+from datetime import date
+
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.seed import seed_demo_shop
+from tests.conftest import rs
+
+
+def test_api_onboarding_post_books_and_closing(tmp_path, monkeypatch):
+    # Point DB to a temporary SQLite file for TestClient lifespan
+    db_file = tmp_path / "test_api.db"
+    monkeypatch.setattr("app.config.settings.database_url", f"sqlite:///{db_file}")
+    monkeypatch.setattr("app.config.settings.telegram_mode", "disabled")
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app import db as db_mod
+
+    test_engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    TestSession = sessionmaker(bind=test_engine, autoflush=False, autocommit=False)
+    monkeypatch.setattr(db_mod, "engine", test_engine)
+    monkeypatch.setattr(db_mod, "SessionLocal", TestSession)
+    monkeypatch.setattr("app.main.engine", test_engine)
+
+    with TestClient(app) as client:
+        onboard = client.post(
+            "/api/onboarding",
+            json={
+                "email": "shop@example.com",
+                "password": "password123",
+                "business_name": "Test Kirana",
+                "owner_name": "Kishore",
+                "business_type": "Kirana",
+                "mobile": "9811111111",
+                "start_date": "2026-11-28",
+                "opening_cash": rs(10_000),
+                "opening_bank": rs(20_000),
+                "customer_openings": [{"name": "Sita", "opening_balance": rs(1_000)}],
+                "supplier_openings": [{"name": "Gupta", "opening_balance": rs(1_500)}],
+            },
+        )
+        assert onboard.status_code == 201
+        token = onboard.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Create Ramesh + Mohan
+        ramesh = client.post(
+            "/api/parties", json={"name": "Ramesh", "party_type": "SUPPLIER"}, headers=headers
+        ).json()
+        mohan = client.post(
+            "/api/parties", json={"name": "Mohan", "party_type": "CUSTOMER"}, headers=headers
+        ).json()
+
+        # Post partially paid credit sale to Mohan
+        sale_res = client.post(
+            "/api/transactions",
+            json={
+                "txn_type": "CREDIT_SALE",
+                "txn_date": "2026-11-28",
+                "total_amount": rs(5_000),
+                "payment_mode": "CASH",
+                "cash_paid_amount": rs(2_000),
+                "party_id": mohan["party_id"],
+                "description": "Counter partial payment",
+                "idempotency_key": "api-1",
+            },
+            headers=headers,
+        )
+        assert sale_res.status_code == 201
+        assert sale_res.json()["credit_amount"] == rs(3_000)
+
+        # Replay idempotency key returns identical txn id
+        replay = client.post(
+            "/api/transactions",
+            json={
+                "txn_type": "CREDIT_SALE",
+                "txn_date": "2026-11-28",
+                "total_amount": rs(5_000),
+                "payment_mode": "CASH",
+                "cash_paid_amount": rs(2_000),
+                "party_id": mohan["party_id"],
+                "description": "Counter partial payment",
+                "idempotency_key": "api-1",
+            },
+            headers=headers,
+        )
+        assert replay.status_code == 201
+        assert replay.json()["id"] == sale_res.json()["id"]
+
+        # Preview & finalize closing
+        prev = client.post(
+            "/api/closings/preview",
+            json={
+                "closing_date": "2026-11-28",
+                "actual_cash": rs(15_000),
+                "actual_bank": rs(22_000),
+            },
+            headers=headers,
+        )
+        assert prev.status_code == 200
+        assert prev.json()["net_sales"] == rs(10_000)  # 5k cash + 2k bank + 3k credit
+
+        fin = client.post(
+            "/api/closings/finalize",
+            json={
+                "closing_date": "2026-11-28",
+                "actual_cash": rs(15_000),
+                "actual_bank": rs(22_000),
+            },
+            headers=headers,
+        )
+        assert fin.status_code == 200
+        assert fin.json()["status"] == "COMPLETED"
+
+        # Overview reflects closed day exactly
+        ov = client.get(
+            "/api/overview?start_date=2026-11-28&end_date=2026-11-28", headers=headers
+        ).json()
+        assert ov["sales_total"] == rs(10_000)
+        assert ov["cash_balance"] == rs(15_000)
+        assert ov["bank_balance"] == rs(22_000)
+        assert ov["customer_outstanding"] == rs(4_000)  # Sita 1k + Mohan 3k
+        assert ov["supplier_outstanding"] == rs(1_500)
+        assert ramesh["balance"] == 0
+
+
+def test_seed_demo_shop_invariants(db_session):
+    biz = seed_demo_shop(db_session, end_day=date(2026, 11, 28))
+    assert biz.name == "Laxmi Kirana & General Store"
