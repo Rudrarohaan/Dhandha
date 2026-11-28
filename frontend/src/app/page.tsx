@@ -31,7 +31,7 @@ import {
 } from "@/components/SevenBooksViews";
 import { TransactionModal } from "@/components/TransactionModal";
 import { TransactionsView } from "@/components/TransactionsView";
-import { apiFetch } from "@/lib/api";
+import { ApiError, apiFetch } from "@/lib/api";
 import {
   formatPaise,
   shiftDaysISO,
@@ -156,6 +156,11 @@ export default function DashboardPage() {
         setClosings(await apiFetch<DailyClosingItem[]>("/api/closings", t));
       }
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        window.localStorage.removeItem("bs_session");
+        setSession(null);
+        return;
+      }
       setLoadError(err instanceof Error ? err.message : "Failed to load data");
     }
   }, [session, nav, startDate, endDate]);
