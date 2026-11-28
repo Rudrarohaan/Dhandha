@@ -121,17 +121,22 @@ export function DailyClosingModal({
     preview !== null && (preview.net_sales <= 0 || preview.derived_cash_and_bank_sales < 0);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto">
-      <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-lg font-bold text-slate-900">Daily Closing & Sales Reconciliation</h2>
-          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 overflow-y-auto">
+      <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+            Daily Closing &amp; Sales Reconciliation
+          </h2>
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {error && (
-          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
             {error}
           </div>
         )}
@@ -140,7 +145,9 @@ export function DailyClosingModal({
           <form onSubmit={handlePreview} className="mt-4 space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div>
-                <label className="block text-xs font-medium text-slate-700">Closing Date</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Closing Date
+                </label>
                 <input
                   type="date"
                   required
@@ -150,7 +157,9 @@ export function DailyClosingModal({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Actual Cash (₹)</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Actual Cash (₹)
+                </label>
                 <input
                   required
                   value={actualCashStr}
@@ -160,7 +169,9 @@ export function DailyClosingModal({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-slate-700">Actual Bank/UPI (₹)</label>
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Actual Bank/UPI (₹)
+                </label>
                 <input
                   required
                   value={actualBankStr}
@@ -171,7 +182,7 @@ export function DailyClosingModal({
               </div>
             </div>
 
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               <p className="font-semibold">Unrecorded Outflow Safeguard Check</p>
               <p className="mt-1">
                 Any payments not yet entered today (tea, labour, personal use, small supplier
@@ -197,7 +208,7 @@ export function DailyClosingModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Owner Sales Estimate (Optional, ₹)
               </label>
               <input
@@ -213,7 +224,7 @@ export function DailyClosingModal({
                 type="button"
                 disabled={loading}
                 onClick={handleMarkNonOperating}
-                className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
               >
                 Mark Day Non-Operating
               </button>
@@ -221,7 +232,7 @@ export function DailyClosingModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                  className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
                 >
                   Cancel
                 </button>
@@ -237,24 +248,24 @@ export function DailyClosingModal({
           </form>
         ) : (
           <div className="mt-4 space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-1.5">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-1.5 dark:border-slate-700 dark:bg-slate-800">
               <div className="flex justify-between">
-                <span className="text-slate-600">Opening Combined (Cash + Bank)</span>
+                <span className="text-slate-600 dark:text-slate-300">Opening Combined (Cash + Bank)</span>
                 <span>{formatPaise(preview.opening_combined)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">Closing Combined (Cash + Bank)</span>
+                <span className="text-slate-600 dark:text-slate-300">Closing Combined (Cash + Bank)</span>
                 <span>{formatPaise(preview.closing_combined)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">+ Total Payments</span>
+                <span className="text-slate-600 dark:text-slate-300">+ Total Payments</span>
                 <span>{formatPaise(preview.total_payments)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">- Non-Sales Receipts</span>
+                <span className="text-slate-600 dark:text-slate-300">- Non-Sales Receipts</span>
                 <span>{formatPaise(preview.non_sales_receipts)}</span>
               </div>
-              <div className="border-t border-slate-200 pt-1.5 flex justify-between font-medium">
+              <div className="border-t border-slate-200 pt-1.5 flex justify-between font-medium dark:border-slate-700">
                 <span>Derived Cash & Bank Sales</span>
                 <span>
                   {formatPaise(preview.derived_cash_and_bank_sales)} (Cash{" "}
@@ -263,19 +274,21 @@ export function DailyClosingModal({
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">+ Unpaid Credit Sales</span>
+                <span className="text-slate-600 dark:text-slate-300">+ Unpaid Credit Sales</span>
                 <span>{formatPaise(preview.unpaid_credit_sales)}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-600">- Customer Refunds</span>
+                <span className="text-slate-600 dark:text-slate-300">- Customer Refunds</span>
                 <span>{formatPaise(preview.customer_refunds)}</span>
               </div>
-              <div className="border-t border-slate-200 pt-2 flex justify-between text-base font-bold text-slate-900">
+              <div className="border-t border-slate-200 pt-2 flex justify-between text-base font-bold text-slate-900 dark:border-slate-700 dark:text-slate-100">
                 <span>Net Sales</span>
-                <span className="text-brand-700">{formatPaise(preview.net_sales)}</span>
+                <span className="text-brand-700 dark:text-emerald-400">
+                  {formatPaise(preview.net_sales)}
+                </span>
               </div>
               {preview.unexplained_variance !== null && (
-                <div className="flex justify-between text-xs text-amber-800 pt-1">
+                <div className="flex justify-between text-xs text-amber-800 dark:text-amber-300 pt-1">
                   <span>Unexplained Difference (Derived - Estimate)</span>
                   <span className="font-semibold">{formatPaise(preview.unexplained_variance)}</span>
                 </div>
@@ -283,11 +296,11 @@ export function DailyClosingModal({
             </div>
 
             {preview.master_formula && (
-              <details className="rounded-xl border border-slate-200 bg-white p-3 text-xs">
-                <summary className="cursor-pointer font-semibold text-slate-800">
+              <details className="rounded-xl border border-slate-200 bg-white p-3 text-xs dark:border-slate-700 dark:bg-slate-800/70">
+                <summary className="cursor-pointer font-semibold text-slate-800 dark:text-slate-200">
                   CA Master Formula Proof (Receivables / Payables / Liquid Reconciliation)
                 </summary>
-                <div className="mt-2.5 space-y-1 text-slate-600">
+                <div className="mt-2.5 space-y-1 text-slate-600 dark:text-slate-300">
                   <div className="flex justify-between">
                     <span>+ Closing Cash &amp; Bank/UPI</span>
                     <span>{formatPaise(preview.master_formula.closing_combined)}</span>
@@ -320,11 +333,11 @@ export function DailyClosingModal({
                     <span>+ Opening Payables (Creditors)</span>
                     <span>{formatPaise(preview.master_formula.opening_payables)}</span>
                   </div>
-                  <div className="flex justify-between text-rose-700">
+                  <div className="flex justify-between text-rose-700 dark:text-rose-400">
                     <span>- Opening Cash &amp; Bank/UPI</span>
                     <span>-{formatPaise(preview.master_formula.opening_combined)}</span>
                   </div>
-                  <div className="flex justify-between text-rose-700">
+                  <div className="flex justify-between text-rose-700 dark:text-rose-400">
                     <span>- Capital Introduced &amp; Loans Taken</span>
                     <span>
                       -{formatPaise(
@@ -333,21 +346,21 @@ export function DailyClosingModal({
                       )}
                     </span>
                   </div>
-                  <div className="flex justify-between text-rose-700">
+                  <div className="flex justify-between text-rose-700 dark:text-rose-400">
                     <span>- Other Cash/UPI Inflows (Asset Sold, etc.)</span>
                     <span>-{formatPaise(preview.master_formula.other_cash_inflows)}</span>
                   </div>
-                  <div className="flex justify-between text-rose-700">
+                  <div className="flex justify-between text-rose-700 dark:text-rose-400">
                     <span>- Opening Receivables (Debtors)</span>
                     <span>-{formatPaise(preview.master_formula.opening_receivables)}</span>
                   </div>
-                  <div className="flex justify-between text-rose-700">
+                  <div className="flex justify-between text-rose-700 dark:text-rose-400">
                     <span>- Closing Payables (Creditors)</span>
                     <span>-{formatPaise(preview.master_formula.closing_payables)}</span>
                   </div>
-                  <div className="border-t border-slate-200 pt-1.5 flex justify-between font-bold text-slate-900">
+                  <div className="border-t border-slate-200 pt-1.5 flex justify-between font-bold text-slate-900 dark:border-slate-700 dark:text-slate-100">
                     <span>Total Net Sales (Master Formula)</span>
-                    <span className="text-brand-700">
+                    <span className="text-brand-700 dark:text-emerald-400">
                       {formatPaise(preview.master_formula.net_sales)}
                     </span>
                   </div>
@@ -356,7 +369,7 @@ export function DailyClosingModal({
             )}
 
             {preview.flags.length > 0 && (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
                 <div>
                   <span className="font-semibold">Flags:</span> {preview.flags.join(", ")}
@@ -365,14 +378,14 @@ export function DailyClosingModal({
             )}
 
             {aiNote && (
-              <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700">
-                <span className="font-semibold text-slate-900">Note: </span>
+              <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                <span className="font-semibold text-slate-900 dark:text-slate-100">Note: </span>
                 {aiNote}
               </div>
             )}
 
             {requiresNegAck && (
-              <label className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800">
+              <label className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs font-medium text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
                 <input
                   type="checkbox"
                   checked={negAck}
@@ -386,7 +399,7 @@ export function DailyClosingModal({
               <button
                 type="button"
                 onClick={() => setPreview(null)}
-                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+                className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
               >
                 Back
               </button>

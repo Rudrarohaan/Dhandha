@@ -31,6 +31,7 @@ import {
 } from "@/components/SevenBooksViews";
 import { TransactionModal } from "@/components/TransactionModal";
 import { TransactionsView } from "@/components/TransactionsView";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   formatPaise,
@@ -184,15 +185,17 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white lg:flex lg:flex-col">
-        <div className="border-b border-slate-100 p-5">
+      <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 lg:flex lg:flex-col">
+        <div className="border-b border-slate-100 p-5 dark:border-slate-800">
           <div className="flex items-center gap-2">
-            <BookOpen className="h-5 w-5 text-brand-600" />
-            <span className="text-base font-bold text-slate-900">Business Saathi</span>
+            <BookOpen className="h-5 w-5 text-brand-600 dark:text-emerald-400" />
+            <span className="text-base font-bold text-slate-900 dark:text-slate-100">
+              Business Saathi
+            </span>
           </div>
-          <p className="mt-1 truncate text-xs font-medium text-slate-500">
+          <p className="mt-1 truncate text-xs font-medium text-slate-500 dark:text-slate-400">
             {session.business_name}
           </p>
         </div>
@@ -206,8 +209,8 @@ export default function DashboardPage() {
                 onClick={() => setNav(item.id)}
                 className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
                   active
-                    ? "bg-brand-50 text-brand-700"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                    ? "bg-brand-50 text-brand-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -216,10 +219,10 @@ export default function DashboardPage() {
             );
           })}
         </nav>
-        <div className="border-t border-slate-100 p-3">
+        <div className="border-t border-slate-100 p-3 dark:border-slate-800">
           <button
             onClick={handleLogout}
-            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100"
+            className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
           >
             <LogOut className="h-4 w-4" /> Sign Out
           </button>
@@ -229,10 +232,15 @@ export default function DashboardPage() {
       {/* Mobile Drawer */}
       {mobileMenu && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="w-64 bg-white p-4 shadow-xl flex flex-col">
-            <div className="flex items-center justify-between border-b pb-3">
-              <span className="font-bold text-slate-900">{session.business_name}</span>
-              <button onClick={() => setMobileMenu(false)}>
+          <div className="w-64 bg-white p-4 shadow-xl flex flex-col dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3 dark:border-slate-800">
+              <span className="font-bold text-slate-900 dark:text-slate-100">
+                {session.business_name}
+              </span>
+              <button
+                onClick={() => setMobileMenu(false)}
+                className="text-slate-600 dark:text-slate-300"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -247,7 +255,9 @@ export default function DashboardPage() {
                       setMobileMenu(false);
                     }}
                     className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium ${
-                      nav === item.id ? "bg-brand-50 text-brand-700" : "text-slate-600"
+                      nav === item.id
+                        ? "bg-brand-50 text-brand-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -258,7 +268,7 @@ export default function DashboardPage() {
             </nav>
             <button
               onClick={handleLogout}
-              className="mt-2 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600"
+              className="mt-2 flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-600 dark:text-slate-300"
             >
               <LogOut className="h-4 w-4" /> Sign Out
             </button>
@@ -269,22 +279,22 @@ export default function DashboardPage() {
 
       {/* Main Content */}
       <div className="flex flex-1 flex-col min-w-0">
-        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 py-3 sm:px-6">
+        <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setMobileMenu(true)}
-                className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 lg:hidden"
+                className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 lg:hidden"
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <h1 className="text-base font-bold text-slate-900 sm:text-lg">
+              <h1 className="text-base font-bold text-slate-900 dark:text-slate-100 sm:text-lg">
                 {NAV_ITEMS.find((i) => i.id === nav)?.label}
               </h1>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium">
+              <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-medium dark:bg-slate-800">
                 {(
                   [
                     ["today", "Today"],
@@ -298,7 +308,9 @@ export default function DashboardPage() {
                     key={key}
                     onClick={() => setPreset(key)}
                     className={`rounded-md px-2.5 py-1.5 transition ${
-                      preset === key ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+                      preset === key
+                        ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                        : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
                     {label}
@@ -322,6 +334,7 @@ export default function DashboardPage() {
                   />
                 </div>
               )}
+              <ThemeToggle />
               <button
                 onClick={() => setTxnModal({ open: true, defaultType: "PURCHASE" })}
                 className="inline-flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"

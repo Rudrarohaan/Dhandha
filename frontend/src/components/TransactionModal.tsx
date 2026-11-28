@@ -201,20 +201,23 @@ export function TransactionModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto">
-      <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-lg font-bold text-slate-900">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 overflow-y-auto">
+      <div className="w-full max-w-xl rounded-2xl border border-slate-200 bg-white p-6 shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
             {editingTxn ? `Correct Transaction #${editingTxn.id}` : "Record Transaction"}
           </h2>
-          <button onClick={onClose} className="rounded-lg p-1 text-slate-400 hover:bg-slate-100">
+          <button
+            onClick={onClose}
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         {!editingTxn && (
-          <div className="mt-4 rounded-xl border border-brand-100 bg-brand-50/50 p-3">
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-brand-700">
+          <div className="mt-4 rounded-xl border border-brand-100 bg-brand-50/50 p-3 dark:border-emerald-900 dark:bg-emerald-950/30">
+            <label className="flex items-center gap-1.5 text-xs font-semibold text-brand-700 dark:text-emerald-400">
               <Sparkles className="h-3.5 w-3.5" />
               Hinglish / English Quick Extract
             </label>
@@ -234,10 +237,16 @@ export function TransactionModal({
                 {aiLoading ? "Parsing..." : "Extract"}
               </button>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">{UI_STRINGS.aiReadOnlyNotice}</p>
-            {aiNote && <p className="mt-1.5 text-xs font-medium text-brand-700">{aiNote}</p>}
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+              {UI_STRINGS.aiReadOnlyNotice}
+            </p>
+            {aiNote && (
+              <p className="mt-1.5 text-xs font-medium text-brand-700 dark:text-emerald-300">
+                {aiNote}
+              </p>
+            )}
             {unknownParty && (
-              <div className="mt-2 flex items-center justify-between rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+              <div className="mt-2 flex items-center justify-between rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
                 <span>
                   Party &ldquo;{unknownParty.name}&rdquo; not in {unknownParty.type.toLowerCase()} list.
                 </span>
@@ -254,7 +263,7 @@ export function TransactionModal({
         )}
 
         {error && (
-          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
             {error}
           </div>
         )}
@@ -262,7 +271,9 @@ export function TransactionModal({
         <form onSubmit={handleSubmit} className="mt-4 space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Transaction Type</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Transaction Type
+              </label>
               <select
                 value={txnType}
                 onChange={(e) => setTxnType(e.target.value)}
@@ -276,7 +287,9 @@ export function TransactionModal({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Date</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Date
+              </label>
               <input
                 type="date"
                 required
@@ -290,13 +303,13 @@ export function TransactionModal({
           {showsParty && (
             <div>
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-medium text-slate-700">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   {needsSupplier ? "Supplier" : "Customer"}
                 </label>
                 <button
                   type="button"
                   onClick={() => setShowNewParty(!showNewParty)}
-                  className="text-xs font-semibold text-brand-600 hover:underline"
+                  className="text-xs font-semibold text-brand-600 dark:text-emerald-400 hover:underline"
                 >
                   {showNewParty ? "Choose Existing" : "+ New Party"}
                 </button>
@@ -318,7 +331,7 @@ export function TransactionModal({
                         needsSupplier ? "SUPPLIER" : "CUSTOMER"
                       )
                     }
-                    className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white"
+                    className="rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white dark:bg-slate-700"
                   >
                     Add
                   </button>
@@ -342,7 +355,9 @@ export function TransactionModal({
 
           {txnType === "EXPENSE" && (
             <div>
-              <label className="block text-xs font-medium text-slate-700">Expense Category</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Expense Category
+              </label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
@@ -359,7 +374,9 @@ export function TransactionModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="block text-xs font-medium text-slate-700">Total Amount (₹)</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Total Amount (₹)
+              </label>
               <input
                 required
                 value={totalStr}
@@ -369,7 +386,9 @@ export function TransactionModal({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700">Payment Mode</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Payment Mode
+              </label>
               <select
                 value={paymentMode}
                 onChange={(e) => setPaymentMode(e.target.value)}
@@ -386,7 +405,7 @@ export function TransactionModal({
 
           {(paymentMode === "CASH" || paymentMode === "BOTH") && (
             <div>
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Cash Paid / Received Now (₹){" "}
                 {paymentMode === "CASH" && "(leave blank for full total)"}
               </label>
@@ -401,7 +420,7 @@ export function TransactionModal({
 
           {(paymentMode === "UPI" || paymentMode === "BOTH") && (
             <div>
-              <label className="block text-xs font-medium text-slate-700">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                 Bank / UPI Paid / Received Now (₹){" "}
                 {paymentMode === "UPI" && "(leave blank for full total)"}
               </label>
@@ -416,7 +435,9 @@ export function TransactionModal({
 
           {paymentMode === "NON_CASH" && (
             <div>
-              <label className="block text-xs font-medium text-slate-700">Counter Account</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Counter Account
+              </label>
               <select
                 value={counterCode}
                 onChange={(e) => setCounterCode(e.target.value)}
@@ -432,19 +453,23 @@ export function TransactionModal({
           )}
 
           {(txnType === "PURCHASE" || txnType === "EXPENSE" || txnType === "CREDIT_SALE") && (
-            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-300">
               <div className="flex justify-between font-medium">
                 <span>Unpaid Credit Portion:</span>
                 <span>{formatPaise(creditPaise)}</span>
               </div>
               {txnType === "CREDIT_SALE" && (
-                <p className="mt-1 text-[11px] text-slate-500">{UI_STRINGS.partialCreditExplain}</p>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {UI_STRINGS.partialCreditExplain}
+                </p>
               )}
             </div>
           )}
 
           <div>
-            <label className="block text-xs font-medium text-slate-700">Description</label>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Description
+            </label>
             <input
               value={description}
               onChange={(e) => setDescription(e.target.value)}
@@ -455,7 +480,9 @@ export function TransactionModal({
 
           {editingTxn && (
             <div>
-              <label className="block text-xs font-medium text-slate-700">Correction Reason</label>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                Correction Reason
+              </label>
               <input
                 required
                 value={reason}
@@ -469,7 +496,7 @@ export function TransactionModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
             >
               Cancel
             </button>

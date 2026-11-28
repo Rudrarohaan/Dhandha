@@ -32,9 +32,9 @@ export function SalesBookView({
         <SummaryPill label="Bank/UPI Sales" value={formatPaise(data.total_bank_sales)} />
         <SummaryPill label="Credit Sales" value={formatPaise(data.total_credit_sales)} />
       </div>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
             <tr>
               <th className="px-4 py-3">Date</th>
               <th className="px-4 py-3">Status</th>
@@ -45,7 +45,7 @@ export function SalesBookView({
               <th className="px-4 py-3 text-right">Net Sales</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {data.rows.map((r) => (
               <tr key={r.date}>
                 <td className="px-4 py-3 font-medium">{r.date}</td>
@@ -53,10 +53,10 @@ export function SalesBookView({
                 <td className="px-4 py-3 text-right">{formatPaise(r.cash_sales)}</td>
                 <td className="px-4 py-3 text-right">{formatPaise(r.bank_sales)}</td>
                 <td className="px-4 py-3 text-right">{formatPaise(r.credit_sales)}</td>
-                <td className="px-4 py-3 text-right text-rose-600">
+                <td className="px-4 py-3 text-right text-rose-600 dark:text-rose-400">
                   {formatPaise(r.customer_refunds)}
                 </td>
-                <td className="px-4 py-3 text-right font-bold text-brand-700">
+                <td className="px-4 py-3 text-right font-bold text-brand-700 dark:text-emerald-400">
                   {formatPaise(r.net_sales)}
                 </td>
               </tr>
@@ -95,9 +95,9 @@ export function SimpleTxnBookView({
         </button>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
             <tr>
               <th className="px-4 py-3">Date</th>
               <th className="px-4 py-3">Type / Category</th>
@@ -108,10 +108,13 @@ export function SimpleTxnBookView({
               <th className="px-4 py-3 text-right">Credit</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-xs text-slate-500">
+                <td
+                  colSpan={7}
+                  className="px-4 py-6 text-center text-xs text-slate-500 dark:text-slate-400"
+                >
                   No entries in selected period.
                 </td>
               </tr>
@@ -125,7 +128,9 @@ export function SimpleTxnBookView({
                   <td className="px-4 py-3">
                     <span className="font-medium">{r.party_name || "—"}</span>
                     {r.description && (
-                      <span className="block text-xs text-slate-500">{r.description}</span>
+                      <span className="block text-xs text-slate-500 dark:text-slate-400">
+                        {r.description}
+                      </span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-xs">{r.payment_mode}</td>
@@ -135,7 +140,7 @@ export function SimpleTxnBookView({
                   <td className="px-4 py-3 text-right">
                     {formatPaise(r.cash_paid_amount + r.bank_paid_amount)}
                   </td>
-                  <td className="px-4 py-3 text-right text-amber-700 font-medium">
+                  <td className="px-4 py-3 text-right text-amber-700 dark:text-amber-400 font-medium">
                     {formatPaise(r.credit_amount)}
                   </td>
                 </tr>
@@ -169,9 +174,9 @@ export function CashBankBookView({
         <SummaryPill label="Bank/UPI Balance" value={formatPaise(data.closing_bank)} />
         <SummaryPill label="Combined" value={formatPaise(data.combined_balance)} />
       </div>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
             <tr>
               <th className="px-4 py-3">Date</th>
               <th className="px-4 py-3">Type</th>
@@ -180,7 +185,7 @@ export function CashBankBookView({
               <th className="px-4 py-3 text-right">Bank/UPI Movement</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {data.movements.map((m) => (
               <tr key={m.id}>
                 <td className="px-4 py-3">{m.txn_date}</td>
@@ -226,19 +231,24 @@ export function PartyCreditBookView({
       </div>
 
       {kind === "CUSTOMER" && (
-        <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
+        <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900 dark:border-sky-800 dark:bg-sky-950/40 dark:text-sky-200">
           {UI_STRINGS.partialCreditExplain}
         </p>
       )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {data.parties.map((p) => (
-          <div key={p.party_id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div
+            key={p.party_id}
+            className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+          >
             <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-900">{p.name}</span>
-              <span className="text-sm font-bold text-slate-900">{formatPaise(p.balance)}</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-100">{p.name}</span>
+              <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                {formatPaise(p.balance)}
+              </span>
             </div>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Opening: {formatPaise(p.opening_balance)}
             </p>
           </div>
@@ -257,9 +267,11 @@ export function PartyCreditBookView({
 
 function SummaryPill({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      <p className="mt-1 text-lg font-bold text-slate-900">{value}</p>
+    <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        {label}
+      </p>
+      <p className="mt-1 text-lg font-bold text-slate-900 dark:text-slate-100">{value}</p>
     </div>
   );
 }

@@ -52,8 +52,8 @@ export function TransactionsView({
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-lg font-bold text-slate-900">Transactions</h2>
-          <p className="text-xs text-slate-500">
+          <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Transactions</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             Append-only ledger. Corrections post a linked reversal plus replacement entry.
           </p>
         </div>
@@ -66,14 +66,14 @@ export function TransactionsView({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
           {error}
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
             <tr>
               <th className="px-4 py-3">Date</th>
               <th className="px-4 py-3">Type</th>
@@ -86,23 +86,32 @@ export function TransactionsView({
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {transactions.map((t) => (
-              <tr key={t.id} className={t.status === "REVERSED" ? "bg-slate-50 opacity-65" : ""}>
+              <tr
+                key={t.id}
+                className={
+                  t.status === "REVERSED" ? "bg-slate-50 opacity-65 dark:bg-slate-800/40" : ""
+                }
+              >
                 <td className="px-4 py-3 whitespace-nowrap">{t.txn_date}</td>
                 <td className="px-4 py-3 text-xs font-semibold">
                   {t.txn_type.replace(/_/g, " ")}
                   {t.expense_category && (
-                    <span className="block font-normal text-slate-500">{t.expense_category}</span>
+                    <span className="block font-normal text-slate-500 dark:text-slate-400">
+                      {t.expense_category}
+                    </span>
                   )}
                 </td>
                 <td className="px-4 py-3">
                   <span className="font-medium">{t.party_name || "—"}</span>
                   {t.description && (
-                    <span className="block text-xs text-slate-500">{t.description}</span>
+                    <span className="block text-xs text-slate-500 dark:text-slate-400">
+                      {t.description}
+                    </span>
                   )}
                   {t.txn_type === "CREDIT_SALE" && t.cash_paid_amount + t.bank_paid_amount > 0 && (
-                    <span className="mt-0.5 inline-block rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800">
+                    <span className="mt-0.5 inline-block rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/60 dark:text-sky-300">
                       {formatPaise(t.cash_paid_amount + t.bank_paid_amount)} counter +{" "}
                       {formatPaise(t.credit_amount)} receivable
                     </span>
@@ -120,8 +129,8 @@ export function TransactionsView({
                   <span
                     className={`rounded-full px-2 py-0.5 font-medium ${
                       t.status === "POSTED"
-                        ? "bg-emerald-50 text-emerald-700"
-                        : "bg-slate-200 text-slate-700"
+                        ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                        : "bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
                     }`}
                   >
                     {t.status}
@@ -132,14 +141,14 @@ export function TransactionsView({
                     <div className="inline-flex gap-1.5">
                       <button
                         onClick={() => onEdit(t)}
-                        className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50"
+                        className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-xs hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
                       >
                         <Edit3 className="h-3 w-3" /> Edit
                       </button>
                       <button
                         disabled={busyId === t.id}
                         onClick={() => handleReverse(t)}
-                        className="inline-flex items-center gap-1 rounded border border-rose-200 px-2 py-1 text-xs text-rose-700 hover:bg-rose-50"
+                        className="inline-flex items-center gap-1 rounded border border-rose-200 px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/50"
                       >
                         <RotateCcw className="h-3 w-3" /> Reverse
                       </button>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { apiFetch } from "@/lib/api";
 import { formatPaise, parseRupeesToPaise, todayISO } from "@/lib/money";
 import { AuthSession } from "@/lib/types";
@@ -93,19 +94,24 @@ export function AuthOnboarding({ onSuccess }: Props) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10 dark:bg-slate-950">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
         <div className="mb-6">
-          <span className="inline-block rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
-            Business Saathi
-          </span>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">Kirana Bookkeeping</h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <div className="flex items-center justify-between">
+            <span className="inline-block rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+              Business Saathi
+            </span>
+            <ThemeToggle />
+          </div>
+          <h1 className="mt-2 text-2xl font-bold text-slate-900 dark:text-slate-100">
+            Kirana Bookkeeping
+          </h1>
+          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
             Double-entry accounting, daily cash/UPI reconciliation, and Telegram + Web sync.
           </p>
         </div>
 
-        <div className="mb-6 flex rounded-lg bg-slate-100 p-1 text-sm font-medium">
+        <div className="mb-6 flex rounded-lg bg-slate-100 p-1 text-sm font-medium dark:bg-slate-800">
           <button
             type="button"
             onClick={() => {
@@ -113,7 +119,9 @@ export function AuthOnboarding({ onSuccess }: Props) {
               setError(null);
             }}
             className={`flex-1 rounded-md py-2 transition ${
-              tab === "login" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+              tab === "login"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                : "text-slate-600 dark:text-slate-300"
             }`}
           >
             Sign In
@@ -125,7 +133,9 @@ export function AuthOnboarding({ onSuccess }: Props) {
               setError(null);
             }}
             className={`flex-1 rounded-md py-2 transition ${
-              tab === "onboard" ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"
+              tab === "onboard"
+                ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                : "text-slate-600 dark:text-slate-300"
             }`}
           >
             New Shop Onboarding
@@ -133,7 +143,7 @@ export function AuthOnboarding({ onSuccess }: Props) {
         </div>
 
         {error && (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
             {error}
           </div>
         )}
@@ -141,7 +151,9 @@ export function AuthOnboarding({ onSuccess }: Props) {
         {tab === "login" ? (
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-slate-700">Email</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Email
+              </label>
               <input
                 type="email"
                 required
@@ -152,7 +164,9 @@ export function AuthOnboarding({ onSuccess }: Props) {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-slate-700">Password</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Password
+              </label>
               <input
                 type="password"
                 required
@@ -173,10 +187,16 @@ export function AuthOnboarding({ onSuccess }: Props) {
           </form>
         ) : (
           <form onSubmit={handleOnboardSubmit} className="space-y-4">
-            <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-              <span className={step === 1 ? "text-brand-700 font-semibold" : ""}>1. Shop & Login</span>
-              <span className={step === 2 ? "text-brand-700 font-semibold" : ""}>2. Opening Balances</span>
-              <span className={step === 3 ? "text-brand-700 font-semibold" : ""}>3. Review Capital</span>
+            <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className={step === 1 ? "text-brand-700 dark:text-emerald-400 font-semibold" : ""}>
+                1. Shop & Login
+              </span>
+              <span className={step === 2 ? "text-brand-700 dark:text-emerald-400 font-semibold" : ""}>
+                2. Opening Balances
+              </span>
+              <span className={step === 3 ? "text-brand-700 dark:text-emerald-400 font-semibold" : ""}>
+                3. Review Capital
+              </span>
             </div>
 
             {step === 1 && (
@@ -396,31 +416,35 @@ export function AuthOnboarding({ onSuccess }: Props) {
 
             {step === 3 && (
               <div className="space-y-3">
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-1.5">
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-1.5 dark:border-slate-700 dark:bg-slate-800">
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Cash + Bank/UPI</span>
+                    <span className="text-slate-600 dark:text-slate-300">Cash + Bank/UPI</span>
                     <span className="font-medium">{formatPaise(cashP + bankP)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Customer Receivables</span>
+                    <span className="text-slate-600 dark:text-slate-300">Customer Receivables</span>
                     <span className="font-medium">{formatPaise(custTotalP)}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Less: Supplier Payables</span>
-                    <span className="font-medium text-red-600">-{formatPaise(supTotalP)}</span>
+                    <span className="text-slate-600 dark:text-slate-300">Less: Supplier Payables</span>
+                    <span className="font-medium text-red-600 dark:text-rose-400">
+                      -{formatPaise(supTotalP)}
+                    </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-slate-600">Less: Existing Loans</span>
-                    <span className="font-medium text-red-600">-{formatPaise(loansP)}</span>
+                    <span className="text-slate-600 dark:text-slate-300">Less: Existing Loans</span>
+                    <span className="font-medium text-red-600 dark:text-rose-400">
+                      -{formatPaise(loansP)}
+                    </span>
                   </div>
-                  <div className="border-t border-slate-200 pt-2 flex justify-between font-semibold text-slate-900">
+                  <div className="border-t border-slate-200 pt-2 flex justify-between font-semibold text-slate-900 dark:border-slate-700 dark:text-slate-100">
                     <span>
                       Opening Capital {openingCapitalP < 0 ? "(Net Deficit)" : "(Balancing Equity)"}
                     </span>
                     <span>{formatPaise(openingCapitalP)}</span>
                   </div>
                 </div>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Opening balances post only after confirmation and reconcile subsidiary ledgers to
                   control accounts.
                 </p>
@@ -428,7 +452,7 @@ export function AuthOnboarding({ onSuccess }: Props) {
                   <button
                     type="button"
                     onClick={() => setStep(2)}
-                    className="flex-1 rounded-lg border border-slate-300 py-2 text-sm font-medium text-slate-700"
+                    className="flex-1 rounded-lg border border-slate-300 py-2 text-sm font-medium text-slate-700 dark:border-slate-700 dark:text-slate-200"
                   >
                     Back
                   </button>

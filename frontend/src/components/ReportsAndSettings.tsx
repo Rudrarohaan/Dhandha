@@ -39,7 +39,7 @@ export function ReportsView({
 
   return (
     <div className="space-y-5">
-      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
         <p className="font-semibold">{UI_STRINGS.cashBasedNotice}</p>
         <p className="mt-1">
           Period Cash-Based Indication (Sales - Purchases - Expenses):{" "}
@@ -48,14 +48,14 @@ export function ReportsView({
       </div>
 
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
           {error}
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
             <tr>
               <th className="px-4 py-3">Date</th>
               <th className="px-4 py-3">Status</th>
@@ -67,12 +67,12 @@ export function ReportsView({
               <th className="px-4 py-3 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {closings.map((c) => (
               <tr key={c.id}>
                 <td className="px-4 py-3 font-medium">{c.closing_date}</td>
                 <td className="px-4 py-3 text-xs">{c.status}</td>
-                <td className="px-4 py-3 text-right font-semibold text-brand-700">
+                <td className="px-4 py-3 text-right font-semibold text-brand-700 dark:text-emerald-400">
                   {formatPaise(c.net_sales)}
                 </td>
                 <td className="px-4 py-3 text-right">{formatPaise(c.total_purchases)}</td>
@@ -83,7 +83,7 @@ export function ReportsView({
                   {c.status === "COMPLETED" ? (
                     <button
                       onClick={() => handleReopen(c.closing_date)}
-                      className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
+                      className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
                     >
                       Reopen
                     </button>
@@ -157,11 +157,15 @@ export function SettingsView({
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <form
         onSubmit={handleSave}
-        className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+        className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
       >
-        <h3 className="text-base font-bold text-slate-900">Business Profile</h3>
+        <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+          Business Profile
+        </h3>
         <div>
-          <label className="block text-xs font-medium text-slate-700">Shop Name</label>
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Shop Name
+          </label>
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -169,7 +173,9 @@ export function SettingsView({
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-700">Owner Name</label>
+          <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+            Owner Name
+          </label>
           <input
             value={ownerName}
             onChange={(e) => setOwnerName(e.target.value)}
@@ -178,7 +184,9 @@ export function SettingsView({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-medium text-slate-700">Mobile</label>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Mobile
+            </label>
             <input
               value={mobile}
               onChange={(e) => setMobile(e.target.value)}
@@ -186,7 +194,7 @@ export function SettingsView({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700">
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
               Sales Anomaly Threshold (%)
             </label>
             <input
@@ -199,10 +207,12 @@ export function SettingsView({
             />
           </div>
         </div>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           Language: English | Bookkeeping Start Date: {business.start_date}
         </p>
-        {savedMsg && <p className="text-xs font-medium text-brand-700">{savedMsg}</p>}
+        {savedMsg && (
+          <p className="text-xs font-medium text-brand-700 dark:text-emerald-400">{savedMsg}</p>
+        )}
         <button
           type="submit"
           className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
@@ -211,29 +221,33 @@ export function SettingsView({
         </button>
       </form>
 
-      <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h3 className="text-base font-bold text-slate-900">Telegram Bot Sync</h3>
-        <p className="text-sm text-slate-600">
+      <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+          Telegram Bot Sync
+        </h3>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
           Status:{" "}
           <span className="font-semibold">
             {business.telegram_linked ? "Linked" : "Not linked yet"}
           </span>
         </p>
-        <p className="text-xs text-slate-500">
+        <p className="text-xs text-slate-500 dark:text-slate-400">
           Generate a 6-digit one-time code below, then send <code>/link &lt;code&gt;</code> to
           your Business Saathi Telegram bot.
         </p>
         <button
           type="button"
           onClick={handleGenerateLinkCode}
-          className="rounded-lg border border-brand-600 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100"
+          className="rounded-lg border border-brand-600 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 dark:hover:bg-emerald-900/60"
         >
           Generate One-Time Link Code
         </button>
         {linkCode && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
-            <p className="text-xs text-slate-500">Send this command in Telegram (valid 15 min):</p>
-            <p className="mt-1 font-mono text-2xl font-bold tracking-widest text-slate-900">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center dark:border-slate-700 dark:bg-slate-800">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Send this command in Telegram (valid 15 min):
+            </p>
+            <p className="mt-1 font-mono text-2xl font-bold tracking-widest text-slate-900 dark:text-slate-100">
               /link {linkCode}
             </p>
           </div>
