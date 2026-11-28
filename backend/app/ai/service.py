@@ -398,3 +398,37 @@ def explain_closing(
         return note or fallback
     except Exception:
         return fallback
+
+
+def _default_gemini_audio_caller(audio_bytes: bytes, mime_type: str) -> str:
+    from google import genai
+    from google.genai import types
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    response = client.models.generate_content(
+        model=settings.gemini_model,
+        contents=[
+            "Transcribe this kirana shopkeeper voice note verbatim in English or Hinglish text only.",
+            types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
+        ],
+    )
+    return (response.text or "").strip()
+
+
+def transcribe_voice_note(
+    audio_bytes: bytes,
+    *,
+    mime_type: str = "audio/ogg",
+    audio_caller: Callable[[bytes, str], str] | None = None,
+) -> str | None:
+    """Transcribe a voice note to text for downstream AI extraction (PRD Section 10.1 stretch)."""
+    caller = audio_caller
+    if caller is None:
+        if not settings.gemini_api_key:
+            return None
+        caller = _default_gemini_audio_caller
+    try:
+        transcript = caller(audio_bytes, mime_type)
+        return transcript.strip() or None
+    except Exception:
+        return None

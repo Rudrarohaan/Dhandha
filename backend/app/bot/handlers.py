@@ -1,7 +1,7 @@
 """python-telegram-bot handlers backed by persistent conversation_state (PRD Section 11)."""
 
 from dataclasses import asdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import logging
 
@@ -40,12 +40,13 @@ from app.ai.service import (
     explain_closing,
     extract_transaction,
     format_paise,
+    transcribe_voice_note,
     update_extraction_decision,
 )
 from app.config import settings
 from app.db import SessionLocal, utcnow
 from app.i18n.en import STRINGS
-from app.models.accounting import Party
+from app.models.accounting import Party, Transaction
 from app.models.bot_ai import ConversationState
 from app.models.business import Business, TelegramLink
 
@@ -92,13 +93,17 @@ def _cancel_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([[InlineKeyboardButton(STRINGS["btn_cancel"], callback_data="flow:CANCEL")]])
 
 
+def _as_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
 def _get_or_create_state(db: Session, chat_id: str) -> ConversationState:
     state = db.scalar(select(ConversationState).where(ConversationState.chat_id == chat_id))
     if state is None:
         state = ConversationState(chat_id=chat_id, step="IDLE", collected_data={})
         db.add(state)
         db.flush()
-    if state.expires_at and state.expires_at < utcnow() and state.step != "IDLE":
+    if state.expires_at and _as_utc(state.expires_at) < utcnow() and state.step != "IDLE":
         state.step = "IDLE"
         state.flow_type = None
         state.collected_data = {}
@@ -154,7 +159,7 @@ async def cmd_link(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
     with SessionLocal() as db:
         link = db.scalar(select(TelegramLink).where(TelegramLink.link_code == code))
-        if link is None or (link.code_expires_at and link.code_expires_at < utcnow()):
+        if link is None or (link.code_expires_at and _as_utc(link.code_expires_at) < utcnow()):
             await update.message.reply_text(STRINGS["link_invalid"])
             return
         link.chat_id = chat_id
@@ -266,6 +271,24 @@ async def handle_callback(update: Update, _context: ContextTypes.DEFAULT_TYPE) -
 
         if cb == "flow:CONFIRM":
             idem_key = f"tg-{chat_id}-{query.id}"
+            already = db.scalar(
+                select(Transaction.id).where(
+                    Transaction.business_id == biz.id,
+                    Transaction.idempotency_key == idem_key,
+                )
+            )
+            if already is not None:
+                await query.edit_message_text(
+                    STRINGS["duplicate_tap"], reply_markup=_main_menu_keyboard()
+                )
+                return
+            if state.step != "CONFIRM" or "txn_type" not in state.collected_data:
+                _reset_state(state)
+                db.commit()
+                await query.edit_message_text(
+                    STRINGS["flow_expired"], reply_markup=_main_menu_keyboard()
+                )
+                return
             try:
                 msg, _ = _post_from_collected(db, biz.id, state.collected_data, idem_key)
                 _reset_state(state)
@@ -801,93 +824,126 @@ async def handle_message(update: Update, _context: ContextTypes.DEFAULT_TYPE) ->
         if expired_notice:
             await update.message.reply_text(STRINGS["flow_expired"])
 
-        result = extract_transaction(db, biz.id, text, chat_id=chat_id)
-        if not result.available:
-            db.commit()
-            await update.message.reply_text(
-                STRINGS["ai_unavailable"], reply_markup=_main_menu_keyboard()
-            )
-            return
+        await _route_free_text_to_ai(update.message, db, biz, state, chat_id, text)
 
-        if result.validation_errors or result.extracted.missing_fields or result.extracted.confidence < 0.6:
-            errs = result.validation_errors + [
-                f"Missing: {', '.join(result.extracted.missing_fields)}"
-                if result.extracted.missing_fields
-                else ""
-            ]
-            msg = "Need a bit more clarity before posting:\n" + "\n".join(e for e in errs if e)
-            db.commit()
-            await update.message.reply_text(msg, reply_markup=_main_menu_keyboard())
-            return
 
-        ext = result.extracted
-        assert ext.type is not None and ext.total_amount_paise is not None
-        mode = ext.payment_mode or PaymentMode.CASH
-        paid = ext.paid_amount_paise if ext.paid_amount_paise is not None else (
-            ext.total_amount_paise if mode in (PaymentMode.CASH, PaymentMode.UPI) else 0
+async def _route_free_text_to_ai(
+    message,
+    db: Session,
+    biz: Business,
+    state: ConversationState,
+    chat_id: str,
+    text: str,
+) -> None:
+    result = extract_transaction(db, biz.id, text, chat_id=chat_id)
+    if not result.available:
+        db.commit()
+        await message.reply_text(
+            STRINGS["ai_unavailable"], reply_markup=_main_menu_keyboard()
         )
-        cash_paid = ext.cash_paid_paise if ext.cash_paid_paise is not None else (
-            paid if mode == PaymentMode.CASH else 0
-        )
-        bank_paid = ext.bank_paid_paise if ext.bank_paid_paise is not None else (
-            paid if mode == PaymentMode.UPI else 0
-        )
-        collected = {
-            "txn_type": ext.type.value,
-            "txn_date": (ext.txn_date or date.today()).isoformat(),
-            "total_amount": ext.total_amount_paise,
-            "cash_paid_amount": cash_paid,
-            "bank_paid_amount": bank_paid,
-            "payment_mode": mode.value,
-            "party_id": result.matched_party_id,
-            "party_name": result.matched_party_name,
-            "expense_category": ext.category.value if ext.category else None,
-            "description": ext.description or text,
-            "ai_log_id": result.log_id,
-        }
+        return
 
-        if result.unknown_party_name and result.expected_party_type:
-            collected["unknown_party_name"] = result.unknown_party_name
-            collected["expected_party_type"] = result.expected_party_type.value
-            state.flow_type = "AI_CONFIRM"
-            state.step = "AI_UNKNOWN_PARTY"
-            state.collected_data = collected
-            _touch_expiry(state)
-            db.commit()
-            kb = InlineKeyboardMarkup(
-                [
-                    [
-                        InlineKeyboardButton(
-                            f"Create '{result.unknown_party_name}' & Preview",
-                            callback_data="ai:CREATE_PARTY",
-                        )
-                    ],
-                    [InlineKeyboardButton(STRINGS["btn_cancel"], callback_data="flow:CANCEL")],
-                ]
-            )
-            await update.message.reply_text(
-                STRINGS["ai_unknown_party"].format(
-                    party_name=result.unknown_party_name,
-                    party_type=result.expected_party_type.value.lower(),
-                ),
-                reply_markup=kb,
-            )
-            return
+    if result.validation_errors or result.extracted.missing_fields or result.extracted.confidence < 0.6:
+        errs = result.validation_errors + [
+            f"Missing: {', '.join(result.extracted.missing_fields)}"
+            if result.extracted.missing_fields
+            else ""
+        ]
+        msg = "Need a bit more clarity before posting:\n" + "\n".join(e for e in errs if e)
+        db.commit()
+        await message.reply_text(msg, reply_markup=_main_menu_keyboard())
+        return
 
+    ext = result.extracted
+    assert ext.type is not None and ext.total_amount_paise is not None
+    mode = ext.payment_mode or PaymentMode.CASH
+    paid = ext.paid_amount_paise if ext.paid_amount_paise is not None else (
+        ext.total_amount_paise if mode in (PaymentMode.CASH, PaymentMode.UPI) else 0
+    )
+    cash_paid = ext.cash_paid_paise if ext.cash_paid_paise is not None else (
+        paid if mode == PaymentMode.CASH else 0
+    )
+    bank_paid = ext.bank_paid_paise if ext.bank_paid_paise is not None else (
+        paid if mode == PaymentMode.UPI else 0
+    )
+    collected = {
+        "txn_type": ext.type.value,
+        "txn_date": (ext.txn_date or date.today()).isoformat(),
+        "total_amount": ext.total_amount_paise,
+        "cash_paid_amount": cash_paid,
+        "bank_paid_amount": bank_paid,
+        "payment_mode": mode.value,
+        "party_id": result.matched_party_id,
+        "party_name": result.matched_party_name,
+        "expense_category": ext.category.value if ext.category else None,
+        "description": ext.description or text,
+        "ai_log_id": result.log_id,
+    }
+
+    if result.unknown_party_name and result.expected_party_type:
+        collected["unknown_party_name"] = result.unknown_party_name
+        collected["expected_party_type"] = result.expected_party_type.value
         state.flow_type = "AI_CONFIRM"
-        state.step = "CONFIRM"
+        state.step = "AI_UNKNOWN_PARTY"
         state.collected_data = collected
         _touch_expiry(state)
         db.commit()
         kb = InlineKeyboardMarkup(
             [
-                [InlineKeyboardButton(STRINGS["btn_confirm"], callback_data="flow:CONFIRM")],
+                [
+                    InlineKeyboardButton(
+                        f"Create '{result.unknown_party_name}' & Preview",
+                        callback_data="ai:CREATE_PARTY",
+                    )
+                ],
                 [InlineKeyboardButton(STRINGS["btn_cancel"], callback_data="flow:CANCEL")],
             ]
         )
-        await update.message.reply_text(
-            _confirmation_text(collected), parse_mode="Markdown", reply_markup=kb
+        await message.reply_text(
+            STRINGS["ai_unknown_party"].format(
+                party_name=result.unknown_party_name,
+                party_type=result.expected_party_type.value.lower(),
+            ),
+            reply_markup=kb,
         )
+        return
+
+    state.flow_type = "AI_CONFIRM"
+    state.step = "CONFIRM"
+    state.collected_data = collected
+    _touch_expiry(state)
+    db.commit()
+    kb = InlineKeyboardMarkup(
+        [
+            [InlineKeyboardButton(STRINGS["btn_confirm"], callback_data="flow:CONFIRM")],
+            [InlineKeyboardButton(STRINGS["btn_cancel"], callback_data="flow:CANCEL")],
+        ]
+    )
+    await message.reply_text(
+        _confirmation_text(collected), parse_mode="Markdown", reply_markup=kb
+    )
+
+
+async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.effective_chat is None or update.message is None or update.message.voice is None:
+        return
+    chat_id = str(update.effective_chat.id)
+    tg_file = await context.bot.get_file(update.message.voice.file_id)
+    audio_bytes = bytes(await tg_file.download_as_bytearray())
+    transcript = transcribe_voice_note(audio_bytes, mime_type="audio/ogg")
+    if not transcript:
+        await update.message.reply_text(STRINGS["ai_unavailable"], reply_markup=_main_menu_keyboard())
+        return
+
+    with SessionLocal() as db:
+        biz = _resolve_business(db, chat_id)
+        if biz is None:
+            await update.message.reply_text(STRINGS["link_required"], parse_mode="Markdown")
+            return
+        state = _get_or_create_state(db, chat_id)
+        state.business_id = biz.id
+        await update.message.reply_text(f"Heard: _{transcript}_", parse_mode="Markdown")
+        await _route_free_text_to_ai(update.message, db, biz, state, chat_id, transcript)
 
 
 def build_telegram_application() -> Application | None:
@@ -899,4 +955,5 @@ def build_telegram_application() -> Application | None:
     app.add_handler(CommandHandler("link", cmd_link))
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_message))
+    app.add_handler(MessageHandler(filters.VOICE, handle_voice))
     return app
