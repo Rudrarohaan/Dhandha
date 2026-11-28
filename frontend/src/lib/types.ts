@@ -98,6 +98,7 @@ export interface ClosingPreview {
   owner_sales_estimate: number | null;
   unexplained_variance: number | null;
   flags: string[];
+  master_formula?: Record<string, number>;
 }
 
 export interface DailyClosingItem {

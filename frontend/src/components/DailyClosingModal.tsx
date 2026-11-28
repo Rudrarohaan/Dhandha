@@ -282,6 +282,79 @@ export function DailyClosingModal({
               )}
             </div>
 
+            {preview.master_formula && (
+              <details className="rounded-xl border border-slate-200 bg-white p-3 text-xs">
+                <summary className="cursor-pointer font-semibold text-slate-800">
+                  CA Master Formula Proof (Receivables / Payables / Liquid Reconciliation)
+                </summary>
+                <div className="mt-2.5 space-y-1 text-slate-600">
+                  <div className="flex justify-between">
+                    <span>+ Closing Cash &amp; Bank/UPI</span>
+                    <span>{formatPaise(preview.master_formula.closing_combined)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>+ Total Purchases (excl. NON_CASH)</span>
+                    <span>{formatPaise(preview.master_formula.purchases_excl_non_cash)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>+ Capital Withdrawn / Drawings</span>
+                    <span>{formatPaise(preview.master_formula.drawings_cash_bank)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>+ Actual Cash/Bank Expense Outflows</span>
+                    <span>{formatPaise(preview.master_formula.cash_bank_expense_outflows)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>+ Fixed Assets Purchased (Cash/Bank)</span>
+                    <span>{formatPaise(preview.master_formula.fixed_assets_purchased)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>+ Loan Repaid &amp; Interest Paid</span>
+                    <span>{formatPaise(preview.master_formula.loan_repaid_and_interest)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>+ Closing Receivables (Debtors)</span>
+                    <span>{formatPaise(preview.master_formula.closing_receivables)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>+ Opening Payables (Creditors)</span>
+                    <span>{formatPaise(preview.master_formula.opening_payables)}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-700">
+                    <span>- Opening Cash &amp; Bank/UPI</span>
+                    <span>-{formatPaise(preview.master_formula.opening_combined)}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-700">
+                    <span>- Capital Introduced &amp; Loans Taken</span>
+                    <span>
+                      -{formatPaise(
+                        preview.master_formula.capital_introduced +
+                          preview.master_formula.loans_taken
+                      )}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-rose-700">
+                    <span>- Other Cash/UPI Inflows (Asset Sold, etc.)</span>
+                    <span>-{formatPaise(preview.master_formula.other_cash_inflows)}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-700">
+                    <span>- Opening Receivables (Debtors)</span>
+                    <span>-{formatPaise(preview.master_formula.opening_receivables)}</span>
+                  </div>
+                  <div className="flex justify-between text-rose-700">
+                    <span>- Closing Payables (Creditors)</span>
+                    <span>-{formatPaise(preview.master_formula.closing_payables)}</span>
+                  </div>
+                  <div className="border-t border-slate-200 pt-1.5 flex justify-between font-bold text-slate-900">
+                    <span>Total Net Sales (Master Formula)</span>
+                    <span className="text-brand-700">
+                      {formatPaise(preview.master_formula.net_sales)}
+                    </span>
+                  </div>
+                </div>
+              </details>
+            )}
+
             {preview.flags.length > 0 && (
               <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
                 <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />

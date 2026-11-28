@@ -11,6 +11,7 @@ from app.accounting.engine import (
     edit_transaction,
     finalize_daily_closing,
     post_transaction,
+    preview_daily_closing,
     reverse_transaction,
 )
 from app.accounting.types import (
@@ -252,3 +253,219 @@ def test_closed_day_blocks_new_transactions_until_reopened(db_session, default_s
                 idempotency_key="locked-post",
             ),
         )
+
+
+def test_ca_master_formula_matches_net_sales_across_mixed_day(db_session, default_start_date):
+    """Verify the CA Master Formula equals derived Net Sales across all transaction types."""
+    biz = bootstrap_business(
+        db_session,
+        name="Master Formula Kirana",
+        owner_name="Owner",
+        business_type="Kirana",
+        mobile="9999999998",
+        start_date=default_start_date,
+        opening_cash=rs(10_000),
+        opening_bank=rs(20_000),
+        customer_openings=[("Sita", rs(1_500))],
+        supplier_openings=[("Gupta", rs(2_000))],
+    )
+    sita = books.get_party_by_name(db_session, biz.id, "Sita", PartyType.CUSTOMER)
+    gupta = books.get_party_by_name(db_session, biz.id, "Gupta", PartyType.SUPPLIER)
+    ramesh = create_party(db_session, biz.id, "Ramesh", PartyType.SUPPLIER)
+    mohan = create_party(db_session, biz.id, "Mohan", PartyType.CUSTOMER)
+
+    # Mix every category: purchase (part cash + credit), supplier payment, unpaid + paid expenses,
+    # non-cash expense, drawings, capital introduced, loan taken & interest, asset sale & purchase,
+    # cash->bank transfer, customer collection, partial credit sale, customer refund.
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.PURCHASE,
+            txn_date=default_start_date,
+            total_amount=rs(6_000),
+            payment_mode=PaymentMode.CASH,
+            cash_paid_amount=rs(2_500),
+            party_id=ramesh.id,
+            idempotency_key="mf-1",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.SUPPLIER_PAYMENT,
+            txn_date=default_start_date,
+            total_amount=rs(2_000),
+            payment_mode=PaymentMode.UPI,
+            bank_paid_amount=rs(2_000),
+            party_id=gupta.id,
+            idempotency_key="mf-2",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.EXPENSE,
+            txn_date=default_start_date,
+            total_amount=rs(1_000),
+            payment_mode=PaymentMode.CREDIT,
+            expense_category=ExpenseCategory.RENT,
+            idempotency_key="mf-3",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.EXPENSE,
+            txn_date=default_start_date,
+            total_amount=rs(400),
+            payment_mode=PaymentMode.CASH,
+            cash_paid_amount=rs(400),
+            expense_category=ExpenseCategory.CLEANING,
+            idempotency_key="mf-4",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.EXPENSE,
+            txn_date=default_start_date,
+            total_amount=rs(500),
+            payment_mode=PaymentMode.NON_CASH,
+            non_cash_amount=rs(500),
+            expense_category=ExpenseCategory.REPAIRS_MAINTENANCE,
+            counter_account_code="3001",
+            idempotency_key="mf-5",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.DRAWINGS,
+            txn_date=default_start_date,
+            total_amount=rs(800),
+            payment_mode=PaymentMode.CASH,
+            cash_paid_amount=rs(800),
+            idempotency_key="mf-6",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.CAPITAL_INTRODUCED,
+            txn_date=default_start_date,
+            total_amount=rs(5_000),
+            payment_mode=PaymentMode.CASH,
+            cash_paid_amount=rs(5_000),
+            idempotency_key="mf-7",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.LOAN_RECEIVED,
+            txn_date=default_start_date,
+            total_amount=rs(10_000),
+            payment_mode=PaymentMode.UPI,
+            bank_paid_amount=rs(10_000),
+            idempotency_key="mf-8",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.LOAN_INTEREST,
+            txn_date=default_start_date,
+            total_amount=rs(300),
+            payment_mode=PaymentMode.UPI,
+            bank_paid_amount=rs(300),
+            idempotency_key="mf-9",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.ASSET_PURCHASE,
+            txn_date=default_start_date,
+            total_amount=rs(4_000),
+            payment_mode=PaymentMode.UPI,
+            bank_paid_amount=rs(4_000),
+            idempotency_key="mf-10",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.ASSET_SALE,
+            txn_date=default_start_date,
+            total_amount=rs(600),
+            payment_mode=PaymentMode.CASH,
+            cash_paid_amount=rs(600),
+            idempotency_key="mf-11",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.CASH_TO_BANK,
+            txn_date=default_start_date,
+            total_amount=rs(2_000),
+            payment_mode=PaymentMode.CASH,
+            cash_paid_amount=rs(2_000),
+            idempotency_key="mf-12",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.CUSTOMER_COLLECTION,
+            txn_date=default_start_date,
+            total_amount=rs(1_500),
+            payment_mode=PaymentMode.CASH,
+            cash_paid_amount=rs(1_500),
+            party_id=sita.id,
+            idempotency_key="mf-13",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.CREDIT_SALE,
+            txn_date=default_start_date,
+            total_amount=rs(5_000),
+            payment_mode=PaymentMode.CASH,
+            cash_paid_amount=rs(2_000),
+            party_id=mohan.id,
+            idempotency_key="mf-14",
+        ),
+    )
+    post_transaction(
+        db_session,
+        biz.id,
+        PostTransactionCmd(
+            txn_type=TxnType.CUSTOMER_REFUND,
+            txn_date=default_start_date,
+            total_amount=rs(250),
+            payment_mode=PaymentMode.CASH,
+            cash_paid_amount=rs(250),
+            idempotency_key="mf-15",
+        ),
+    )
+
+    preview = preview_daily_closing(
+        db_session, biz.id, default_start_date, actual_cash=rs(18_000), actual_bank=rs(27_000)
+    )
+    assert preview.master_formula["net_sales"] == preview.net_sales

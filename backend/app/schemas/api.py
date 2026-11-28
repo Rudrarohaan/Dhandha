@@ -149,6 +149,7 @@ class ClosingPreviewResponse(BaseModel):
     owner_sales_estimate: int | None
     unexplained_variance: int | None
     flags: list[ClosingFlag]
+    master_formula: dict[str, int] = Field(default_factory=dict)
 
 
 class ClosingFinalizeRequest(ClosingPreviewRequest):

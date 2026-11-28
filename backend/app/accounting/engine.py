@@ -105,6 +105,7 @@ class ClosingPreview:
     owner_sales_estimate: int | None
     unexplained_variance: int | None
     flags: list[ClosingFlag] = field(default_factory=list)
+    master_formula: dict[str, int] = field(default_factory=dict)
 
 
 _OUTFLOW_TYPES = frozenset(
@@ -794,6 +795,19 @@ def preview_daily_closing(
     opening_combined = opening_cash + opening_bank
     closing_combined = actual_cash + actual_bank
 
+    opening_receivables = books.get_account_balance(
+        db, business_id, CUSTOMER_RECEIVABLE_CODE, before_date=closing_date
+    )
+    closing_receivables = books.get_account_balance(
+        db, business_id, CUSTOMER_RECEIVABLE_CODE, as_of_date=closing_date
+    )
+    opening_payables = books.get_account_balance(
+        db, business_id, SUPPLIER_PAYABLE_CODE, before_date=closing_date
+    )
+    closing_payables = books.get_account_balance(
+        db, business_id, SUPPLIER_PAYABLE_CODE, as_of_date=closing_date
+    )
+
     day_txns = db.scalars(
         select(Transaction).where(
             Transaction.business_id == business_id,
@@ -813,7 +827,18 @@ def preview_daily_closing(
     total_purchases = 0
     total_expenses = 0
 
+    # CA Master Formula components (adjusted to Business Saathi's chart of accounts)
+    purchases_excl_non_cash = 0
+    drawings_cash_bank = 0
+    cash_bank_expense_outflows = 0
+    fixed_assets_purchased = 0
+    loan_repaid_and_interest = 0
+    capital_introduced = 0
+    loans_taken = 0
+    other_cash_inflows = 0
+
     for txn in day_txns:
+        liquid_amt = txn.cash_paid_amount + txn.bank_paid_amount
         if txn.txn_type in _OUTFLOW_TYPES:
             cash_outflows += txn.cash_paid_amount
             bank_outflows += txn.bank_paid_amount
@@ -831,12 +856,33 @@ def preview_daily_closing(
             customer_refunds += txn.total_amount
         if txn.txn_type == TxnType.PURCHASE.value:
             total_purchases += txn.total_amount
+            if txn.payment_mode != PaymentMode.NON_CASH.value:
+                purchases_excl_non_cash += txn.total_amount
         if txn.txn_type in (
             TxnType.EXPENSE.value,
             TxnType.LOAN_INTEREST.value,
             TxnType.OTHER_PAYMENT.value,
         ):
             total_expenses += txn.total_amount
+
+        if txn.txn_type == TxnType.DRAWINGS.value:
+            drawings_cash_bank += liquid_amt
+        elif txn.txn_type in (
+            TxnType.EXPENSE.value,
+            TxnType.EXPENSE_PAYMENT.value,
+            TxnType.OTHER_PAYMENT.value,
+        ):
+            cash_bank_expense_outflows += liquid_amt
+        elif txn.txn_type == TxnType.ASSET_PURCHASE.value:
+            fixed_assets_purchased += liquid_amt
+        elif txn.txn_type in (TxnType.LOAN_REPAYMENT.value, TxnType.LOAN_INTEREST.value):
+            loan_repaid_and_interest += liquid_amt
+        elif txn.txn_type == TxnType.CAPITAL_INTRODUCED.value:
+            capital_introduced += liquid_amt
+        elif txn.txn_type == TxnType.LOAN_RECEIVED.value:
+            loans_taken += liquid_amt
+        elif txn.txn_type in (TxnType.ASSET_SALE.value, TxnType.OTHER_RECEIPT.value):
+            other_cash_inflows += liquid_amt
 
     total_payments = cash_outflows + bank_outflows
     non_sales_receipts = non_sales_cash_inflows + non_sales_bank_inflows
@@ -857,6 +903,40 @@ def preview_daily_closing(
     )
     derived_cash_and_bank_sales = derived_cash_sales + derived_bank_sales
     net_sales = derived_cash_and_bank_sales + unpaid_credit_sales - customer_refunds
+
+    master_net_sales = (
+        closing_combined
+        + purchases_excl_non_cash
+        + drawings_cash_bank
+        + cash_bank_expense_outflows
+        + fixed_assets_purchased
+        + loan_repaid_and_interest
+        + closing_receivables
+        + opening_payables
+        - opening_combined
+        - capital_introduced
+        - loans_taken
+        - other_cash_inflows
+        - opening_receivables
+        - closing_payables
+    )
+    master_formula = {
+        "closing_combined": closing_combined,
+        "purchases_excl_non_cash": purchases_excl_non_cash,
+        "drawings_cash_bank": drawings_cash_bank,
+        "cash_bank_expense_outflows": cash_bank_expense_outflows,
+        "fixed_assets_purchased": fixed_assets_purchased,
+        "loan_repaid_and_interest": loan_repaid_and_interest,
+        "closing_receivables": closing_receivables,
+        "opening_payables": opening_payables,
+        "opening_combined": opening_combined,
+        "capital_introduced": capital_introduced,
+        "loans_taken": loans_taken,
+        "other_cash_inflows": other_cash_inflows,
+        "opening_receivables": opening_receivables,
+        "closing_payables": closing_payables,
+        "net_sales": master_net_sales,
+    }
 
     flags: list[ClosingFlag] = []
     if net_sales <= 0 or derived_cash_and_bank_sales < 0:
@@ -896,6 +976,7 @@ def preview_daily_closing(
         owner_sales_estimate=owner_sales_estimate,
         unexplained_variance=unexplained_variance,
         flags=flags,
+        master_formula=master_formula,
     )
 
 

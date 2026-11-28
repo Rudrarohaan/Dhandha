@@ -96,7 +96,8 @@ def test_unknown_party_and_closed_date_flagged_by_validator(db_session):
     assert any("already closed" in err for err in result.validation_errors)
 
 
-def test_explain_closing_fallback_works_without_api_key():
+def test_explain_closing_fallback_works_without_api_key(monkeypatch):
+    monkeypatch.setattr("app.config.settings.gemini_api_key", "")
     note = explain_closing(
         {
             "closing_date": date(2026, 11, 15),

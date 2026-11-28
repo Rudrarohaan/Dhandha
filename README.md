@@ -19,6 +19,7 @@ AI-assisted double-entry bookkeeping for small Indian kirana stores, built to **
 - **Idempotency**: `UNIQUE(business_id, idempotency_key)` guarantees replays post once.
 - **AI never posts**: Gemini extracts fields or explains already-computed figures; only explicit human confirmation calls `post_transaction`.
 - **Partially paid credit sales**: Stored with `total_amount`, `cash_paid_amount`/`bank_paid_amount`, and `credit_amount`. Only `credit_amount` posts to `Customer Receivable / Sales` mid-day; the counter payment is captured in closing cash/bank reconciliation so it is never double-counted.
+- **CA Master Formula Cross-Check**: Daily Closing computes Net Sales via per-account Cash & Bank/UPI reconciliation and cross-checks it identically against the CA Total-Debtors/Creditors/Liquid Master Formula (`Closing Cash & Bank + Total Purchases (excl. NON_CASH) + Drawings + Cash/Bank Expense Outflows + Fixed Assets Purchased + Loan Repaid & Interest + Closing Receivables + Opening Payables - Opening Cash & Bank - Capital Introduced - Loans Taken - Other Cash/UPI Inflows - Opening Receivables - Closing Payables`).
 
 ## Setup & Running Locally
 
