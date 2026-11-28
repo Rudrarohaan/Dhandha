@@ -402,16 +402,20 @@ export default function DashboardPage() {
           {nav === "customer-credit" && customerBook && (
             <PartyCreditBookView
               kind="CUSTOMER"
+              token={session.access_token}
               data={customerBook}
               onNew={() => setTxnModal({ open: true, defaultType: "CREDIT_SALE" })}
+              onRefresh={refreshData}
             />
           )}
 
           {nav === "supplier-credit" && supplierBook && (
             <PartyCreditBookView
               kind="SUPPLIER"
+              token={session.access_token}
               data={supplierBook}
               onNew={() => setTxnModal({ open: true, defaultType: "SUPPLIER_PAYMENT" })}
+              onRefresh={refreshData}
             />
           )}
 

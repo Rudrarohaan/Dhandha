@@ -1,6 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import { Pencil, Trash2 } from "lucide-react";
 import { SalesTrendChart } from "@/components/DashboardCharts";
+import { apiFetch } from "@/lib/api";
 import { formatPaise } from "@/lib/money";
 import { UI_STRINGS } from "@/lib/strings";
 import { PartyItem, TransactionItem } from "@/lib/types";
@@ -213,17 +216,72 @@ export function CashBankBookView({
 
 export function PartyCreditBookView({
   kind,
+  token,
   data,
   onNew,
+  onRefresh,
 }: {
   kind: "CUSTOMER" | "SUPPLIER";
+  token: string;
   data: {
     total_outstanding: number;
     parties: PartyItem[];
     transactions: TransactionItem[];
   };
   onNew: () => void;
+  onRefresh: () => void;
 }) {
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [partyError, setPartyError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  function startEdit(p: PartyItem) {
+    setPartyError(null);
+    setEditingId(p.party_id);
+    setEditName(p.name);
+    setEditPhone(p.phone || "");
+  }
+
+  async function saveEdit(partyId: number) {
+    if (!editName.trim()) {
+      setPartyError("Name cannot be empty.");
+      return;
+    }
+    setPartyError(null);
+    setBusyId(partyId);
+    try {
+      await apiFetch(`/api/parties/${partyId}`, token, {
+        method: "PATCH",
+        body: JSON.stringify({ name: editName.trim(), phone: editPhone.trim() }),
+      });
+      setEditingId(null);
+      onRefresh();
+    } catch (err) {
+      setPartyError(err instanceof Error ? err.message : "Could not update party");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleDelete(p: PartyItem) {
+    if (p.balance !== 0) return;
+    if (!window.confirm(`Delete ${p.name} from your active ${kind.toLowerCase()} list?`)) {
+      return;
+    }
+    setPartyError(null);
+    setBusyId(p.party_id);
+    try {
+      await apiFetch(`/api/parties/${p.party_id}`, token, { method: "DELETE" });
+      onRefresh();
+    } catch (err) {
+      setPartyError(err instanceof Error ? err.message : "Could not delete party");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -245,23 +303,99 @@ export function PartyCreditBookView({
         </p>
       )}
 
+      {partyError && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-800 dark:bg-red-950/50 dark:text-red-300">
+          {partyError}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {data.parties.map((p) => (
-          <div
-            key={p.party_id}
-            className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
-          >
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">{p.name}</span>
-              <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                {formatPaise(p.balance)}
-              </span>
+        {data.parties.map((p) => {
+          const isEditing = editingId === p.party_id;
+          const canDelete = p.balance === 0;
+          return (
+            <div
+              key={p.party_id}
+              className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+            >
+              {isEditing ? (
+                <div className="space-y-2">
+                  <input
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    placeholder="Party name"
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm"
+                  />
+                  <input
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    placeholder="Phone (optional)"
+                    className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                  />
+                  <div className="flex justify-end gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setEditingId(null)}
+                      className="rounded border border-slate-300 px-2.5 py-1 text-xs dark:border-slate-700"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === p.party_id}
+                      onClick={() => saveEdit(p.party_id)}
+                      className="rounded bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100 truncate">
+                      {p.name}
+                    </span>
+                    <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                      {formatPaise(p.balance)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    Opening: {formatPaise(p.opening_balance)}
+                    {p.phone ? ` · ${p.phone}` : ""}
+                  </p>
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => startEdit(p)}
+                      className="inline-flex items-center gap-1 rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <Pencil className="h-3 w-3" /> Edit
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!canDelete || busyId === p.party_id}
+                      onClick={() => handleDelete(p)}
+                      title={
+                        canDelete
+                          ? "All dues cleared — delete from active list"
+                          : "Clear all dues to ₹0 before deleting"
+                      }
+                      className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-medium ${
+                        canDelete
+                          ? "border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/50"
+                          : "cursor-not-allowed border-slate-200 text-slate-400 opacity-60 dark:border-slate-800 dark:text-slate-500"
+                      }`}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      {canDelete ? "Delete" : "Dues Pending"}
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Opening: {formatPaise(p.opening_balance)}
-            </p>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <SimpleTxnBookView

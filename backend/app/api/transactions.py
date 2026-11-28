@@ -19,11 +19,12 @@ from app.accounting.engine import (
 from app.accounting.types import PartyType
 from app.api.auth_utils import get_current_user
 from app.db import get_db
-from app.models.accounting import Party
+from app.models.accounting import JournalLine, Party, Transaction
 from app.models.business import Business, User
 from app.schemas.api import (
     PartyCreate,
     PartyOut,
+    PartyUpdate,
     TransactionCreate,
     TransactionEditRequest,
     TransactionOut,
@@ -108,7 +109,26 @@ def add_party(
         )
     )
     if existing is not None:
-        raise HTTPException(status_code=409, detail="Party with this name and type already exists")
+        if existing.is_active:
+            raise HTTPException(status_code=409, detail="Party with this name and type already exists")
+        if req.opening_balance > 0:
+            raise HTTPException(
+                status_code=409,
+                detail="Archived party exists; reactivate with 0 opening balance",
+            )
+        existing.is_active = True
+        if req.phone is not None:
+            existing.phone = req.phone
+        db.commit()
+        db.refresh(existing)
+        return PartyOut(
+            party_id=existing.id,
+            name=existing.name,
+            party_type=existing.party_type,
+            phone=existing.phone,
+            opening_balance=existing.opening_balance,
+            balance=books.get_party_balance(db, biz.id, existing.id),
+        )
     try:
         party = create_party(
             db,
@@ -128,6 +148,85 @@ def add_party(
         opening_balance=party.opening_balance,
         balance=books.get_party_balance(db, biz.id, party.id),
     )
+
+
+@router.patch("/parties/{party_id}", response_model=PartyOut)
+def update_party(
+    party_id: int,
+    req: PartyUpdate,
+    auth: tuple[User, Business] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _, biz = auth
+    party = db.get(Party, party_id)
+    if party is None or party.business_id != biz.id or not party.is_active:
+        raise HTTPException(status_code=404, detail="Party not found")
+
+    if req.name is not None:
+        new_name = req.name.strip()
+        conflict = db.scalar(
+            select(Party).where(
+                Party.business_id == biz.id,
+                Party.name == new_name,
+                Party.party_type == party.party_type,
+                Party.id != party.id,
+            )
+        )
+        if conflict is not None:
+            raise HTTPException(status_code=409, detail="Another party with this name already exists")
+        party.name = new_name
+
+    if req.phone is not None:
+        party.phone = req.phone.strip() or None
+
+    db.commit()
+    db.refresh(party)
+    return PartyOut(
+        party_id=party.id,
+        name=party.name,
+        party_type=party.party_type,
+        phone=party.phone,
+        opening_balance=party.opening_balance,
+        balance=books.get_party_balance(db, biz.id, party.id),
+    )
+
+
+@router.delete("/parties/{party_id}")
+def delete_party(
+    party_id: int,
+    auth: tuple[User, Business] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    _, biz = auth
+    party = db.get(Party, party_id)
+    if party is None or party.business_id != biz.id or not party.is_active:
+        raise HTTPException(status_code=404, detail="Party not found")
+
+    balance = books.get_party_balance(db, biz.id, party.id)
+    if balance != 0:
+        raise HTTPException(
+            status_code=409,
+            detail="Cannot delete party while dues are pending. Clear all dues to ₹0 first.",
+        )
+
+    has_txns = db.scalar(
+        select(Transaction.id).where(
+            Transaction.business_id == biz.id, Transaction.party_id == party.id
+        )
+    )
+    has_lines = db.scalar(
+        select(JournalLine.id).where(
+            JournalLine.business_id == biz.id, JournalLine.party_id == party.id
+        )
+    )
+    if has_txns is None and has_lines is None:
+        db.delete(party)
+    else:
+        # Preserve historical ledger integrity while removing from active list
+        party.is_active = False
+
+    db.commit()
+    return {"status": "deleted", "party_id": party_id}
 
 
 @router.get("/transactions", response_model=list[TransactionOut])

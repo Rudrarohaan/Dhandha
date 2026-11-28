@@ -66,6 +66,11 @@ class PartyCreate(BaseModel):
     opening_balance: int = Field(default=0, ge=0)
 
 
+class PartyUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=150)
+    phone: str | None = Field(default=None, max_length=30)
+
+
 class PartyOut(BaseModel):
     party_id: int
     name: str

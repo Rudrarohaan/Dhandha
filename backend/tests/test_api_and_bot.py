@@ -130,3 +130,77 @@ def test_api_onboarding_post_books_and_closing(tmp_path, monkeypatch):
 def test_seed_demo_shop_invariants(db_session):
     biz = seed_demo_shop(db_session, end_day=date(2026, 11, 28))
     assert biz.name == "Laxmi Kirana & General Store"
+
+
+def test_party_edit_and_delete_requires_cleared_dues(tmp_path, monkeypatch):
+    db_file = tmp_path / "test_party_crud.db"
+    monkeypatch.setattr("app.config.settings.database_url", f"sqlite:///{db_file}")
+    monkeypatch.setattr("app.config.settings.telegram_mode", "disabled")
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app import db as db_mod
+
+    test_engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    TestSession = sessionmaker(bind=test_engine, autoflush=False, autocommit=False)
+    monkeypatch.setattr(db_mod, "engine", test_engine)
+    monkeypatch.setattr(db_mod, "SessionLocal", TestSession)
+    monkeypatch.setattr("app.main.engine", test_engine)
+
+    with TestClient(app) as client:
+        onboard = client.post(
+            "/api/onboarding",
+            json={
+                "email": "party@example.com",
+                "password": "password123",
+                "business_name": "Party CRUD Kirana",
+                "owner_name": "Owner",
+                "business_type": "Kirana",
+                "mobile": "9811112222",
+                "start_date": "2026-11-28",
+                "opening_cash": rs(10_000),
+                "opening_bank": rs(10_000),
+                "supplier_openings": [{"name": "Gupta", "opening_balance": rs(1_500)}],
+            },
+        )
+        assert onboard.status_code == 201
+        headers = {"Authorization": f"Bearer {onboard.json()['access_token']}"}
+
+        parties = client.get("/api/parties?party_type=SUPPLIER", headers=headers).json()
+        gupta = parties[0]
+
+        # Edit supplier name & phone
+        upd = client.patch(
+            f"/api/parties/{gupta['party_id']}",
+            json={"name": "Gupta Wholesale", "phone": "9998887776"},
+            headers=headers,
+        )
+        assert upd.status_code == 200
+        assert upd.json()["name"] == "Gupta Wholesale"
+        assert upd.json()["phone"] == "9998887776"
+
+        # Cannot delete while dues of 1,500 remain
+        blocked = client.delete(f"/api/parties/{gupta['party_id']}", headers=headers)
+        assert blocked.status_code == 409
+
+        # Pay off Gupta in full -> balance becomes 0 -> delete succeeds (soft-archive)
+        pay = client.post(
+            "/api/transactions",
+            json={
+                "txn_type": "SUPPLIER_PAYMENT",
+                "txn_date": "2026-11-28",
+                "total_amount": rs(1_500),
+                "payment_mode": "CASH",
+                "cash_paid_amount": rs(1_500),
+                "party_id": gupta["party_id"],
+                "idempotency_key": "clear-gupta",
+            },
+            headers=headers,
+        )
+        assert pay.status_code == 201
+
+        deleted = client.delete(f"/api/parties/{gupta['party_id']}", headers=headers)
+        assert deleted.status_code == 200
+
+        remaining = client.get("/api/parties?party_type=SUPPLIER", headers=headers).json()
+        assert remaining == []

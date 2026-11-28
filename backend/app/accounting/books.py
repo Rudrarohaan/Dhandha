@@ -127,13 +127,20 @@ def get_party_balance(
 
 
 def get_all_party_balances(
-    db: Session, business_id: int, party_type: PartyType, as_of_date: date | None = None
+    db: Session,
+    business_id: int,
+    party_type: PartyType,
+    as_of_date: date | None = None,
+    *,
+    include_inactive: bool = False,
 ) -> list[dict]:
-    parties = db.scalars(
-        select(Party)
-        .where(Party.business_id == business_id, Party.party_type == party_type.value)
-        .order_by(Party.name)
-    ).all()
+    stmt = select(Party).where(
+        Party.business_id == business_id,
+        Party.party_type == party_type.value,
+    )
+    if not include_inactive:
+        stmt = stmt.where(Party.is_active.is_(True))
+    parties = db.scalars(stmt.order_by(Party.name)).all()
     return [
         {
             "party_id": p.id,
@@ -165,11 +172,15 @@ def get_control_totals(
     sup_control = get_account_balance(db, business_id, SUPPLIER_PAYABLE_CODE, as_of_date)
     cust_sub = sum(
         p["balance"]
-        for p in get_all_party_balances(db, business_id, PartyType.CUSTOMER, as_of_date)
+        for p in get_all_party_balances(
+            db, business_id, PartyType.CUSTOMER, as_of_date, include_inactive=True
+        )
     )
     sup_sub = sum(
         p["balance"]
-        for p in get_all_party_balances(db, business_id, PartyType.SUPPLIER, as_of_date)
+        for p in get_all_party_balances(
+            db, business_id, PartyType.SUPPLIER, as_of_date, include_inactive=True
+        )
     )
     return {
         "customer_control": cust_control,
