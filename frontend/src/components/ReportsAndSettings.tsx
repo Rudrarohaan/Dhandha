@@ -1,0 +1,244 @@
+"use client";
+
+import { useState } from "react";
+import { apiFetch } from "@/lib/api";
+import { formatPaise } from "@/lib/money";
+import { UI_STRINGS } from "@/lib/strings";
+import { DailyClosingItem, OverviewData } from "@/lib/types";
+
+export function ReportsView({
+  token,
+  overview,
+  closings,
+  onOpenClosing,
+  onRefresh,
+}: {
+  token: string;
+  overview: OverviewData;
+  closings: DailyClosingItem[];
+  onOpenClosing: (d: string) => void;
+  onRefresh: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const cashIndication = overview.sales_total - overview.purchases_total - overview.expenses_total;
+
+  async function handleReopen(closingDate: string) {
+    const reason = window.prompt(`Reason for reopening ${closingDate}:`, "Need to adjust entry");
+    if (!reason) return;
+    setError(null);
+    try {
+      await apiFetch(`/api/closings/${closingDate}/reopen`, token, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      });
+      onRefresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reopen day");
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+        <p className="font-semibold">{UI_STRINGS.cashBasedNotice}</p>
+        <p className="mt-1">
+          Period Cash-Based Indication (Sales - Purchases - Expenses):{" "}
+          <span className="font-bold">{formatPaise(cashIndication)}</span>
+        </p>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+            <tr>
+              <th className="px-4 py-3">Date</th>
+              <th className="px-4 py-3">Status</th>
+              <th className="px-4 py-3 text-right">Net Sales</th>
+              <th className="px-4 py-3 text-right">Purchases</th>
+              <th className="px-4 py-3 text-right">Expenses</th>
+              <th className="px-4 py-3 text-right">Closing Cash</th>
+              <th className="px-4 py-3 text-right">Closing Bank</th>
+              <th className="px-4 py-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {closings.map((c) => (
+              <tr key={c.id}>
+                <td className="px-4 py-3 font-medium">{c.closing_date}</td>
+                <td className="px-4 py-3 text-xs">{c.status}</td>
+                <td className="px-4 py-3 text-right font-semibold text-brand-700">
+                  {formatPaise(c.net_sales)}
+                </td>
+                <td className="px-4 py-3 text-right">{formatPaise(c.total_purchases)}</td>
+                <td className="px-4 py-3 text-right">{formatPaise(c.total_expenses)}</td>
+                <td className="px-4 py-3 text-right">{formatPaise(c.actual_cash)}</td>
+                <td className="px-4 py-3 text-right">{formatPaise(c.actual_bank)}</td>
+                <td className="px-4 py-3 text-right">
+                  {c.status === "COMPLETED" ? (
+                    <button
+                      onClick={() => handleReopen(c.closing_date)}
+                      className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium hover:bg-slate-50"
+                    >
+                      Reopen
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => onOpenClosing(c.closing_date)}
+                      className="rounded bg-brand-600 px-2.5 py-1 text-xs font-semibold text-white"
+                    >
+                      Close Now
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export function SettingsView({
+  token,
+  business,
+  onUpdated,
+}: {
+  token: string;
+  business: {
+    name: string;
+    owner_name: string;
+    business_type: string;
+    mobile: string;
+    start_date: string;
+    anomaly_threshold_pct: number;
+    telegram_linked: boolean;
+  };
+  onUpdated: () => void;
+}) {
+  const [name, setName] = useState(business.name);
+  const [ownerName, setOwnerName] = useState(business.owner_name);
+  const [mobile, setMobile] = useState(business.mobile);
+  const [threshold, setThreshold] = useState(String(business.anomaly_threshold_pct));
+  const [linkCode, setLinkCode] = useState<string | null>(null);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    await apiFetch("/api/business", token, {
+      method: "PATCH",
+      body: JSON.stringify({
+        name,
+        owner_name: ownerName,
+        mobile,
+        anomaly_threshold_pct: Number(threshold) || 40,
+      }),
+    });
+    setSavedMsg("Settings saved.");
+    onUpdated();
+  }
+
+  async function handleGenerateLinkCode() {
+    const res = await apiFetch<{ link_code: string; expires_at: string }>(
+      "/api/auth/telegram-link-code",
+      token,
+      { method: "POST" }
+    );
+    setLinkCode(res.link_code);
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <form
+        onSubmit={handleSave}
+        className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+      >
+        <h3 className="text-base font-bold text-slate-900">Business Profile</h3>
+        <div>
+          <label className="block text-xs font-medium text-slate-700">Shop Name</label>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-medium text-slate-700">Owner Name</label>
+          <input
+            value={ownerName}
+            onChange={(e) => setOwnerName(e.target.value)}
+            className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-700">Mobile</label>
+            <input
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700">
+              Sales Anomaly Threshold (%)
+            </label>
+            <input
+              type="number"
+              min={5}
+              max={200}
+              value={threshold}
+              onChange={(e) => setThreshold(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+        <p className="text-xs text-slate-500">
+          Language: English | Bookkeeping Start Date: {business.start_date}
+        </p>
+        {savedMsg && <p className="text-xs font-medium text-brand-700">{savedMsg}</p>}
+        <button
+          type="submit"
+          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+        >
+          Save Settings
+        </button>
+      </form>
+
+      <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 className="text-base font-bold text-slate-900">Telegram Bot Sync</h3>
+        <p className="text-sm text-slate-600">
+          Status:{" "}
+          <span className="font-semibold">
+            {business.telegram_linked ? "Linked" : "Not linked yet"}
+          </span>
+        </p>
+        <p className="text-xs text-slate-500">
+          Generate a 6-digit one-time code below, then send <code>/link &lt;code&gt;</code> to
+          your Business Saathi Telegram bot.
+        </p>
+        <button
+          type="button"
+          onClick={handleGenerateLinkCode}
+          className="rounded-lg border border-brand-600 bg-brand-50 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-100"
+        >
+          Generate One-Time Link Code
+        </button>
+        {linkCode && (
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+            <p className="text-xs text-slate-500">Send this command in Telegram (valid 15 min):</p>
+            <p className="mt-1 font-mono text-2xl font-bold tracking-widest text-slate-900">
+              /link {linkCode}
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
