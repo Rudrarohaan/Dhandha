@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { AlertCircle, Lock, PlusCircle, Sparkles } from "lucide-react";
+import { DonutPieChart, PieSlice, SalesTrendChart } from "@/components/DashboardCharts";
 import { formatPaise } from "@/lib/money";
 import { OverviewData } from "@/lib/types";
 
@@ -10,8 +12,39 @@ interface Props {
   onOpenClosing: (closingDate?: string) => void;
 }
 
+const EXPENSE_PALETTE = [
+  "#0ea5e9",
+  "#10b981",
+  "#f59e0b",
+  "#ef4444",
+  "#8b5cf6",
+  "#ec4899",
+  "#14b8a6",
+  "#6366f1",
+  "#64748b",
+];
+
 export function OverviewView({ data, onQuickAction, onOpenClosing }: Props) {
-  const maxTrend = Math.max(1, ...data.sales_trend.map((d) => Math.max(0, d.net_sales)));
+  const hasExpenses = data.expense_category_summary.length > 0;
+  const [pieTab, setPieTab] = useState<"expenses" | "sales">(hasExpenses ? "expenses" : "sales");
+
+  const expenseSlices: PieSlice[] = data.expense_category_summary.map((item, idx) => ({
+    label: item.category.replace(/_/g, " "),
+    value: item.amount,
+    color: EXPENSE_PALETTE[idx % EXPENSE_PALETTE.length],
+  }));
+
+  const cashSalesSum = data.sales_trend.reduce((acc, pt) => acc + Math.max(0, pt.cash_sales), 0);
+  const bankSalesSum = data.sales_trend.reduce((acc, pt) => acc + Math.max(0, pt.bank_sales), 0);
+  const creditSalesSum = data.sales_trend.reduce(
+    (acc, pt) => acc + Math.max(0, pt.credit_sales),
+    0
+  );
+  const salesMixSlices: PieSlice[] = [
+    { label: "Cash Sales", value: cashSalesSum, color: "#10b981" },
+    { label: "Bank / UPI Sales", value: bankSalesSum, color: "#0ea5e9" },
+    { label: "Credit Sales", value: creditSalesSum, color: "#f59e0b" },
+  ];
 
   return (
     <div className="space-y-6">
@@ -115,60 +148,56 @@ export function OverviewView({ data, onQuickAction, onOpenClosing }: Props) {
         </div>
       </div>
 
-      {/* Sales Trend & Expense Category Summary */}
+      {/* Sales Trend Graph & Breakdown Pie Chart */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
           <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Sales Trend</h3>
-          {data.sales_trend.length === 0 ? (
-            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-              No closed sales days in the selected range yet.
-            </p>
-          ) : (
-            <div className="mt-4 space-y-2.5">
-              {data.sales_trend.map((pt) => {
-                const pct = Math.max(4, Math.round((Math.max(0, pt.net_sales) / maxTrend) * 100));
-                return (
-                  <div key={pt.date} className="space-y-1">
-                    <div className="flex justify-between text-xs">
-                      <span className="text-slate-600 dark:text-slate-400">{pt.date}</span>
-                      <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        {formatPaise(pt.net_sales)}
-                      </span>
-                    </div>
-                    <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800">
-                      <div
-                        className="h-2 rounded-full bg-brand-500"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <SalesTrendChart points={data.sales_trend} />
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-            Expense Category Summary
-          </h3>
-          {data.expense_category_summary.length === 0 ? (
-            <p className="mt-4 text-xs text-slate-500 dark:text-slate-400">
-              No expenses recorded in this period.
-            </p>
-          ) : (
-            <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
-              {data.expense_category_summary.map((item) => (
-                <div key={item.category} className="flex items-center justify-between py-2 text-sm">
-                  <span className="text-slate-700 dark:text-slate-300">
-                    {item.category.replace(/_/g, " ")}
-                  </span>
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    {formatPaise(item.amount)}
-                  </span>
-                </div>
-              ))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              {pieTab === "expenses" ? "Expense Category Summary" : "Sales Mode Breakdown"}
+            </h3>
+            <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium dark:bg-slate-800">
+              <button
+                type="button"
+                onClick={() => setPieTab("expenses")}
+                className={`rounded-md px-2 py-1 transition ${
+                  pieTab === "expenses"
+                    ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                    : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                Expenses
+              </button>
+              <button
+                type="button"
+                onClick={() => setPieTab("sales")}
+                className={`rounded-md px-2 py-1 transition ${
+                  pieTab === "sales"
+                    ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                    : "text-slate-600 dark:text-slate-300"
+                }`}
+              >
+                Sales Mix
+              </button>
             </div>
+          </div>
+
+          {pieTab === "expenses" ? (
+            <DonutPieChart
+              slices={expenseSlices}
+              centerLabel="Expenses"
+              emptyText="No expenses recorded in this period."
+            />
+          ) : (
+            <DonutPieChart
+              slices={salesMixSlices}
+              centerLabel="Sales Mix"
+              emptyText="No closed sales in this period yet."
+            />
           )}
         </div>
       </div>
