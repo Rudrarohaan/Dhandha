@@ -51,11 +51,6 @@ export function AuthOnboarding({ onSuccess }: Props) {
     }
   }
 
-  function fillDemoCredentials() {
-    setEmail("demo@businesssaathi.in");
-    setPassword("demo1234");
-  }
-
   const cashP = parseRupeesToPaise(openingCash) ?? 0;
   const bankP = parseRupeesToPaise(openingBank) ?? 0;
   const loansP = parseRupeesToPaise(openingLoans) ?? 0;
@@ -152,7 +147,7 @@ export function AuthOnboarding({ onSuccess }: Props) {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="demo@businesssaathi.in"
+                placeholder="owner@yourshop.in"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
               />
             </div>
@@ -174,14 +169,6 @@ export function AuthOnboarding({ onSuccess }: Props) {
               className="w-full rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
             >
               {loading ? "Signing in..." : "Sign In"}
-            </button>
-
-            <button
-              type="button"
-              onClick={fillDemoCredentials}
-              className="w-full rounded-lg border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100"
-            >
-              Fill Demo Shop Credentials (demo@businesssaathi.in)
             </button>
           </form>
         ) : (
