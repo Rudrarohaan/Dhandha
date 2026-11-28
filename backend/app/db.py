@@ -15,11 +15,21 @@ class Base(DeclarativeBase):
     pass
 
 
-def _build_engine(database_url: str):
-    connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
-    eng = create_engine(database_url, connect_args=connect_args, future=True)
+def normalize_database_url(database_url: str) -> str:
+    if database_url.startswith("postgres://"):
+        return "postgresql+psycopg://" + database_url[len("postgres://") :]
+    if database_url.startswith("postgresql://"):
+        return "postgresql+psycopg://" + database_url[len("postgresql://") :]
+    return database_url
 
-    if database_url.startswith("sqlite"):
+
+def _build_engine(database_url: str):
+    url = normalize_database_url(database_url)
+    is_sqlite = url.startswith("sqlite")
+    connect_args = {"check_same_thread": False} if is_sqlite else {}
+    eng = create_engine(url, connect_args=connect_args, pool_pre_ping=not is_sqlite, future=True)
+
+    if is_sqlite:
         @event.listens_for(eng, "connect")
         def _set_sqlite_pragma(dbapi_connection, _connection_record):
             cursor = dbapi_connection.cursor()
