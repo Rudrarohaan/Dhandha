@@ -116,14 +116,47 @@ def fuzzy_match_party(
     return best_party if best_ratio >= 0.72 else None
 
 
-def _default_gemini_caller(prompt: str) -> dict:
+def _generate_with_fallback(contents, config=None):
     from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.gemini_api_key)
-    response = client.models.generate_content(
-        model=settings.gemini_model,
-        contents=prompt,
+    client = genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(
+            timeout=12_000,
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
+    )
+    candidates: list[str] = []
+    for m in (
+        settings.gemini_model,
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite",
+        "gemini-3.8-flash",
+    ):
+        if m and m not in candidates:
+            candidates.append(m)
+
+    last_exc: Exception | None = None
+    for model_name in candidates:
+        try:
+            return client.models.generate_content(
+                model=model_name,
+                contents=contents,
+                config=config,
+            )
+        except Exception as exc:
+            last_exc = exc
+            continue
+    assert last_exc is not None
+    raise last_exc
+
+
+def _default_gemini_caller(prompt: str) -> dict:
+    from google.genai import types
+
+    response = _generate_with_fallback(
+        prompt,
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=_GeminiExtractionSchema,
@@ -134,13 +167,7 @@ def _default_gemini_caller(prompt: str) -> dict:
 
 
 def _default_gemini_text_caller(prompt: str) -> str:
-    from google import genai
-
-    client = genai.Client(api_key=settings.gemini_api_key)
-    response = client.models.generate_content(
-        model=settings.gemini_model,
-        contents=prompt,
-    )
+    response = _generate_with_fallback(prompt)
     return (response.text or "").strip()
 
 
@@ -401,13 +428,10 @@ def explain_closing(
 
 
 def _default_gemini_audio_caller(audio_bytes: bytes, mime_type: str) -> str:
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.gemini_api_key)
-    response = client.models.generate_content(
-        model=settings.gemini_model,
-        contents=[
+    response = _generate_with_fallback(
+        [
             "Transcribe this kirana shopkeeper voice note verbatim in English or Hinglish text only.",
             types.Part.from_bytes(data=audio_bytes, mime_type=mime_type),
         ],
