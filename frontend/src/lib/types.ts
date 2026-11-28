@@ -71,6 +71,14 @@ export interface OverviewData {
     credit_sales: number;
     status: string;
   }>;
+  daily_sales_30d?: Array<{
+    date: string;
+    net_sales: number;
+    cash_sales: number;
+    bank_sales: number;
+    credit_sales: number;
+    status: string;
+  }>;
   expense_category_summary: Array<{
     category: string;
     amount: number;

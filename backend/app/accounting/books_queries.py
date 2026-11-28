@@ -117,17 +117,77 @@ def get_overview(
 
     end_closing_status = all_closings.get(end_date, ClosingStatus.PENDING.value)
 
-    sales_trend = [
-        {
-            "date": c.closing_date.isoformat(),
-            "net_sales": c.net_sales,
-            "cash_sales": c.derived_cash_sales,
-            "bank_sales": c.derived_bank_sales,
-            "credit_sales": c.credit_sales,
-            "status": c.status,
-        }
-        for c in closings
-    ]
+    trend_30d_start = end_date - timedelta(days=29)
+    closings_30d = {
+        c.closing_date: c
+        for c in db.scalars(
+            select(DailyClosing).where(
+                DailyClosing.business_id == business_id,
+                DailyClosing.closing_date >= trend_30d_start,
+                DailyClosing.closing_date <= end_date,
+            )
+        ).all()
+    }
+    txns_30d = db.scalars(
+        select(Transaction).where(
+            Transaction.business_id == business_id,
+            Transaction.txn_date >= trend_30d_start,
+            Transaction.txn_date <= end_date,
+            Transaction.status == TxnStatus.POSTED.value,
+            Transaction.txn_type == TxnType.CREDIT_SALE.value,
+        )
+    ).all()
+    open_credit_by_day: dict[date, int] = {}
+    for t in txns_30d:
+        open_credit_by_day[t.txn_date] = open_credit_by_day.get(t.txn_date, 0) + t.credit_amount
+
+    def _build_daily_series(s_date: date, e_date: date) -> list[dict]:
+        pts: list[dict] = []
+        d_cur = s_date
+        while d_cur <= e_date:
+            c = closings_30d.get(d_cur)
+            if c is not None and c.status == ClosingStatus.COMPLETED.value:
+                pts.append(
+                    {
+                        "date": d_cur.isoformat(),
+                        "net_sales": c.net_sales,
+                        "cash_sales": c.derived_cash_sales,
+                        "bank_sales": c.derived_bank_sales,
+                        "credit_sales": c.credit_sales,
+                        "status": c.status,
+                    }
+                )
+            else:
+                cred = open_credit_by_day.get(d_cur, 0)
+                pts.append(
+                    {
+                        "date": d_cur.isoformat(),
+                        "net_sales": cred,
+                        "cash_sales": 0,
+                        "bank_sales": 0,
+                        "credit_sales": cred,
+                        "status": c.status if c else ClosingStatus.PENDING.value,
+                    }
+                )
+            d_cur += timedelta(days=1)
+        return pts
+
+    daily_sales_30d = _build_daily_series(trend_30d_start, end_date)
+
+    if start_date >= trend_30d_start and (end_date - start_date).days <= 62:
+        sales_trend = _build_daily_series(start_date, end_date)
+    else:
+        sales_trend = [
+            {
+                "date": c.closing_date.isoformat(),
+                "net_sales": c.net_sales,
+                "cash_sales": c.derived_cash_sales,
+                "bank_sales": c.derived_bank_sales,
+                "credit_sales": c.credit_sales,
+                "status": c.status,
+            }
+            for c in closings
+        ]
 
     return {
         "start_date": start_date.isoformat(),
@@ -144,6 +204,7 @@ def get_overview(
         "closing_status": end_closing_status,
         "pending_closing_dates": pending_dates,
         "sales_trend": sales_trend,
+        "daily_sales_30d": daily_sales_30d,
         "expense_category_summary": [
             {"category": k, "amount": v} for k, v in sorted(expense_by_category.items())
         ],

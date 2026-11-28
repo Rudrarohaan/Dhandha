@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SalesTrendChart } from "@/components/DashboardCharts";
 import { apiFetch } from "@/lib/api";
 import { formatPaise } from "@/lib/money";
 import { UI_STRINGS } from "@/lib/strings";
@@ -20,7 +21,10 @@ export function ReportsView({
   onRefresh: () => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [reviewRange, setReviewRange] = useState<"weekly" | "monthly">("weekly");
   const cashIndication = overview.sales_total - overview.purchases_total - overview.expenses_total;
+  const series30d = overview.daily_sales_30d ?? overview.sales_trend;
+  const reviewPoints = reviewRange === "weekly" ? series30d.slice(-7) : series30d;
 
   async function handleReopen(closingDate: string) {
     const reason = window.prompt(`Reason for reopening ${closingDate}:`, "Need to adjust entry");
@@ -45,6 +49,39 @@ export function ReportsView({
           Period Cash-Based Indication (Sales - Purchases - Expenses):{" "}
           <span className="font-bold">{formatPaise(cashIndication)}</span>
         </p>
+      </div>
+
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Daily Sales Review Graph
+          </h3>
+          <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => setReviewRange("weekly")}
+              className={`rounded-md px-2.5 py-1 transition ${
+                reviewRange === "weekly"
+                  ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              Weekly Review (7D)
+            </button>
+            <button
+              type="button"
+              onClick={() => setReviewRange("monthly")}
+              className={`rounded-md px-2.5 py-1 transition ${
+                reviewRange === "monthly"
+                  ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              Monthly Review (30D)
+            </button>
+          </div>
+        </div>
+        <SalesTrendChart points={reviewPoints} />
       </div>
 
       {error && (

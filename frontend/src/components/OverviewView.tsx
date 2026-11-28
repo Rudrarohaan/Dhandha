@@ -27,6 +27,17 @@ const EXPENSE_PALETTE = [
 export function OverviewView({ data, onQuickAction, onOpenClosing }: Props) {
   const hasExpenses = data.expense_category_summary.length > 0;
   const [pieTab, setPieTab] = useState<"expenses" | "sales">(hasExpenses ? "expenses" : "sales");
+  const [trendRange, setTrendRange] = useState<"period" | "weekly" | "monthly">(
+    data.sales_trend.length <= 1 ? "weekly" : "period"
+  );
+
+  const series30d = data.daily_sales_30d ?? data.sales_trend;
+  const activeTrendPoints =
+    trendRange === "weekly"
+      ? series30d.slice(-7)
+      : trendRange === "monthly"
+        ? series30d
+        : data.sales_trend;
 
   const expenseSlices: PieSlice[] = data.expense_category_summary.map((item, idx) => ({
     label: item.category.replace(/_/g, " "),
@@ -151,8 +162,34 @@ export function OverviewView({ data, onQuickAction, onOpenClosing }: Props) {
       {/* Sales Trend Graph & Breakdown Pie Chart */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Sales Trend</h3>
-          <SalesTrendChart points={data.sales_trend} />
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              Daily Sales Graph
+            </h3>
+            <div className="flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-medium dark:bg-slate-800">
+              {(
+                [
+                  ["period", "Filter"],
+                  ["weekly", "Weekly (7D)"],
+                  ["monthly", "Monthly (30D)"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setTrendRange(key)}
+                  className={`rounded-md px-2 py-1 transition ${
+                    trendRange === key
+                      ? "bg-white text-slate-900 shadow-sm dark:bg-slate-700 dark:text-white"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <SalesTrendChart points={activeTrendPoints} />
         </div>
 
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">

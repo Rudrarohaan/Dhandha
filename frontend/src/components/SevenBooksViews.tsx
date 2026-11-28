@@ -1,5 +1,6 @@
 "use client";
 
+import { SalesTrendChart } from "@/components/DashboardCharts";
 import { formatPaise } from "@/lib/money";
 import { UI_STRINGS } from "@/lib/strings";
 import { PartyItem, TransactionItem } from "@/lib/types";
@@ -32,6 +33,14 @@ export function SalesBookView({
         <SummaryPill label="Bank/UPI Sales" value={formatPaise(data.total_bank_sales)} />
         <SummaryPill label="Credit Sales" value={formatPaise(data.total_credit_sales)} />
       </div>
+      {data.rows.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Daily Sales Graph
+          </h3>
+          <SalesTrendChart points={[...data.rows].reverse()} />
+        </div>
+      )}
       <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <table className="w-full text-left text-sm">
           <thead className="bg-slate-50 text-xs uppercase text-slate-500 dark:bg-slate-800/70 dark:text-slate-400">
