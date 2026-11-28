@@ -6,7 +6,7 @@ class Settings(BaseSettings):
 
     app_name: str = "Business Saathi"
     database_url: str = "sqlite:///./business_saathi.db"
-    secret_key: str = "dev-secret-change-before-prod"
+    secret_key: str = "dev-secret-key-change-me-before-production-32bytes"
     access_token_expire_minutes: int = 60 * 24 * 7
 
     gemini_api_key: str = ""

@@ -250,10 +250,10 @@ def extract_transaction(
     txn_type = _parse_enum(TxnType, parsed.txn_type)
     payment_mode = _parse_enum(PaymentMode, parsed.payment_mode)
     category = _parse_enum(ExpenseCategory, parsed.expense_category)
-    total_paise = _rupees_str_to_paise(parsed.total_amount_paise)
-    paid_paise = _rupees_str_to_paise(parsed.paid_amount_paise)
-    cash_paise = _rupees_str_to_paise(parsed.cash_paid_paise)
-    bank_paise = _rupees_str_to_paise(parsed.bank_paid_paise)
+    total_paise = _rupees_str_to_paise(parsed.total_amount_rupees)
+    paid_paise = _rupees_str_to_paise(parsed.paid_amount_rupees)
+    cash_paise = _rupees_str_to_paise(parsed.cash_paid_rupees)
+    bank_paise = _rupees_str_to_paise(parsed.bank_paid_rupees)
 
     txn_date = ref_date
     validation_errors: list[str] = []

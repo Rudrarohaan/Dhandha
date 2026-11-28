@@ -1,7 +1,5 @@
 """Automated accounting invariants (PRD Section 15.1) — written first."""
 
-from datetime import date
-
 import pytest
 
 from app.accounting import books
