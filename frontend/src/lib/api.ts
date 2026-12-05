@@ -1,4 +1,16 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+function resolveApiBase(): string {
+  if (typeof window === "undefined") {
+    // Server-side: use Vercel runtime service binding first, then configured URL or localhost.
+    return (
+      process.env.BACKEND_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://localhost:8000"
+    );
+  }
+  // Browser-side: default to same-origin relative URLs so Vercel `/api/(.*)` rewrites
+  // (or Next.js `/api/[...path]` proxy) route cleanly without hardcoded localhost URLs.
+  return process.env.NEXT_PUBLIC_API_URL || "";
+}
 
 export class ApiError extends Error {
   status: number;
@@ -21,7 +33,11 @@ export async function apiFetch<T>(
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const res = await fetch(`${API_BASE}${path}`, { ...init, headers });
+  const base = resolveApiBase().replace(/\/+$/, "");
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const url = base ? new URL(normalizedPath, `${base}/`).toString() : normalizedPath;
+
+  const res = await fetch(url, { ...init, headers });
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {

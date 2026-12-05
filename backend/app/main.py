@@ -2,6 +2,7 @@
 
 from contextlib import asynccontextmanager
 import logging
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -26,7 +27,12 @@ async def lifespan(app: FastAPI):
         await tg_app.initialize()
         await tg_app.start()
         if settings.telegram_mode == "polling" and tg_app.updater is not None:
-            await tg_app.updater.start_polling(drop_pending_updates=True)
+            if os.environ.get("VERCEL"):
+                logger.warning(
+                    "Skipping Telegram polling on Vercel serverless; use TELEGRAM_MODE=webhook"
+                )
+            else:
+                await tg_app.updater.start_polling(drop_pending_updates=True)
         elif settings.telegram_mode == "webhook" and settings.telegram_webhook_url:
             await tg_app.bot.set_webhook(url=settings.telegram_webhook_url)
         logger.info("Telegram bot started in %s mode", settings.telegram_mode)
