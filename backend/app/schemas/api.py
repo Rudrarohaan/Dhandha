@@ -40,11 +40,10 @@ class LoginRequest(BaseModel):
 
 class ForgotPasswordRequest(BaseModel):
     email: str = Field(min_length=3, max_length=255)
-    mobile: str = Field(min_length=6, max_length=30)
 
 
 class ForgotPasswordResponse(BaseModel):
-    delivery_channel: Literal["telegram", "mobile_verified"]
+    delivery_channel: Literal["email", "telegram", "dev_preview"]
     message: str
     expires_in_minutes: int
     dev_reset_code: str | None = None

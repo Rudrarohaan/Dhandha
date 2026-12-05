@@ -1,10 +1,12 @@
 """Authentication, onboarding, password reset, business settings, and Telegram link code endpoints."""
 
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 import hashlib
 import hmac
 import logging
 import secrets
+import smtplib
 
 from fastapi import APIRouter, Depends, HTTPException, status
 import httpx
@@ -47,23 +49,41 @@ def _as_utc(dt: datetime) -> datetime:
     return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
 
 
-def _digits_only(value: str) -> str:
-    return "".join(ch for ch in value if ch.isdigit())
-
-
-def _mobiles_match(provided: str, stored: str) -> bool:
-    left = _digits_only(provided)
-    right = _digits_only(stored)
-    if not left or not right:
-        return False
-    if left == right:
-        return True
-    return len(left) >= 10 and len(right) >= 10 and left[-10:] == right[-10:]
-
-
 def _hash_reset_code(user_id: int, code: str) -> str:
     payload = f"{user_id}:{code.strip()}:{settings.secret_key}".encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
+
+
+def _send_email_reset_code(to_email: str, business_name: str, code: str) -> bool:
+    if not settings.smtp_host:
+        return False
+    sender = settings.smtp_from or settings.smtp_user or "noreply@businesssaathi.local"
+    msg = EmailMessage()
+    msg["Subject"] = f"Password reset code for {business_name}"
+    msg["From"] = sender
+    msg["To"] = to_email
+    msg.set_content(
+        f"Your Business Saathi password reset code for {business_name} is: {code}\n\n"
+        f"This code expires in {RESET_CODE_TTL_MINUTES} minutes. "
+        "If you did not request a password reset, you can ignore this email."
+    )
+    try:
+        if settings.smtp_port == 465:
+            with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=10) as client:
+                if settings.smtp_user and settings.smtp_password:
+                    client.login(settings.smtp_user, settings.smtp_password)
+                client.send_message(msg)
+        else:
+            with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as client:
+                if settings.smtp_use_tls:
+                    client.starttls()
+                if settings.smtp_user and settings.smtp_password:
+                    client.login(settings.smtp_user, settings.smtp_password)
+                client.send_message(msg)
+        return True
+    except Exception as exc:
+        logger.warning("Failed sending SMTP password reset email: %s", exc)
+        return False
 
 
 def _send_telegram_reset_code(chat_id: str, business_name: str, code: str) -> bool:
@@ -148,10 +168,10 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
 def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     user = get_user_by_email(db, req.email)
     biz = db.get(Business, user.business_id) if user is not None else None
-    if user is None or biz is None or not _mobiles_match(req.mobile, biz.mobile):
+    if user is None or biz is None:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Email or registered business mobile does not match",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No account found with this email",
         )
 
     now = utcnow()
@@ -167,19 +187,28 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     code = f"{secrets.randbelow(900000) + 100000}"
     expires_at = now + timedelta(minutes=RESET_CODE_TTL_MINUTES)
 
-    telegram_link = db.scalar(
-        select(TelegramLink).where(
-            TelegramLink.user_id == user.id,
-            TelegramLink.chat_id.is_not(None),
+    sent_via_email = _send_email_reset_code(user.email, biz.name, code)
+    sent_via_telegram = False
+    if not sent_via_email:
+        telegram_link = db.scalar(
+            select(TelegramLink).where(
+                TelegramLink.user_id == user.id,
+                TelegramLink.chat_id.is_not(None),
+            )
         )
-    )
-    sent_via_telegram = (
-        telegram_link is not None
-        and telegram_link.chat_id is not None
-        and _send_telegram_reset_code(telegram_link.chat_id, biz.name, code)
-    )
+        sent_via_telegram = (
+            telegram_link is not None
+            and telegram_link.chat_id is not None
+            and _send_telegram_reset_code(telegram_link.chat_id, biz.name, code)
+        )
 
-    channel = "telegram" if sent_via_telegram else "mobile_verified"
+    if not sent_via_email and not sent_via_telegram and not settings.allow_dev_reset_code:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Email delivery is not configured and Telegram is not linked.",
+        )
+
+    channel = "email" if sent_via_email else ("telegram" if sent_via_telegram else "dev_preview")
     db.add(
         PasswordResetToken(
             user_id=user.id,
@@ -190,6 +219,14 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
     )
     db.commit()
 
+    if sent_via_email:
+        return ForgotPasswordResponse(
+            delivery_channel="email",
+            message=f"A 6-digit reset code has been sent to {user.email}.",
+            expires_in_minutes=RESET_CODE_TTL_MINUTES,
+            dev_reset_code=None,
+        )
+
     if sent_via_telegram:
         return ForgotPasswordResponse(
             delivery_channel="telegram",
@@ -199,8 +236,8 @@ def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
         )
 
     return ForgotPasswordResponse(
-        delivery_channel="mobile_verified",
-        message="Registered mobile verified. Use the one-time reset code below to set a new password.",
+        delivery_channel="dev_preview",
+        message="Email/Telegram delivery is not configured locally. Use the one-time reset code below.",
         expires_in_minutes=RESET_CODE_TTL_MINUTES,
         dev_reset_code=code,
     )

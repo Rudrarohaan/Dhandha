@@ -263,21 +263,21 @@ def test_password_reset_and_change_flows(tmp_path, monkeypatch):
             == 200
         )
 
-        # Forgot password rejects mismatched mobile
+        # Forgot password rejects unknown email
         bad_forgot = client.post(
             "/api/auth/forgot-password",
-            json={"email": "resetshop@example.com", "mobile": "9999999999"},
+            json={"email": "nobody@example.com"},
         )
-        assert bad_forgot.status_code == 400
+        assert bad_forgot.status_code == 404
 
-        # Forgot password matches normalized 10-digit mobile and issues single-use code
+        # Forgot password uses email only and issues single-use dev_preview code when no SMTP/Telegram
         forgot = client.post(
             "/api/auth/forgot-password",
-            json={"email": "resetshop@example.com", "mobile": "9822223333"},
+            json={"email": "resetshop@example.com"},
         )
         assert forgot.status_code == 200
         data = forgot.json()
-        assert data["delivery_channel"] == "mobile_verified"
+        assert data["delivery_channel"] == "dev_preview"
         code = data["dev_reset_code"]
         assert code and len(code) == 6
 
@@ -343,7 +343,7 @@ def test_password_reset_and_change_flows(tmp_path, monkeypatch):
 
         tg_forgot = client.post(
             "/api/auth/forgot-password",
-            json={"email": "resetshop@example.com", "mobile": "9822223333"},
+            json={"email": "resetshop@example.com"},
         )
         assert tg_forgot.status_code == 200
         tg_data = tg_forgot.json()
@@ -363,3 +363,19 @@ def test_password_reset_and_change_flows(tmp_path, monkeypatch):
             ).status_code
             == 200
         )
+
+        # If SMTP email sending is active, it takes priority and omits dev_reset_code
+        emailed_payloads = []
+        monkeypatch.setattr(
+            "app.api.auth._send_email_reset_code",
+            lambda to_email, biz_name, otp: emailed_payloads.append((to_email, biz_name, otp)) or True,
+        )
+        email_forgot = client.post(
+            "/api/auth/forgot-password",
+            json={"email": "resetshop@example.com"},
+        )
+        assert email_forgot.status_code == 200
+        assert email_forgot.json()["delivery_channel"] == "email"
+        assert email_forgot.json()["dev_reset_code"] is None
+        assert len(emailed_payloads) == 1
+        assert emailed_payloads[0][0] == "resetshop@example.com"

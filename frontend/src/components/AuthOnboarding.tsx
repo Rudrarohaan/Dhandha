@@ -25,7 +25,6 @@ export function AuthOnboarding({ onSuccess }: Props) {
 
   // Forgot / Reset password state
   const [forgotMode, setForgotMode] = useState<null | "request" | "reset">(null);
-  const [resetMobile, setResetMobile] = useState("");
   const [resetCode, setResetCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -69,13 +68,13 @@ export function AuthOnboarding({ onSuccess }: Props) {
     setLoading(true);
     try {
       const res = await apiFetch<{
-        delivery_channel: "telegram" | "mobile_verified";
+        delivery_channel: "email" | "telegram" | "dev_preview";
         message: string;
         expires_in_minutes: number;
         dev_reset_code: string | null;
       }>("/api/auth/forgot-password", null, {
         method: "POST",
-        body: JSON.stringify({ email, mobile: resetMobile }),
+        body: JSON.stringify({ email }),
       });
       setNotice(res.message);
       setDevResetCode(res.dev_reset_code);
@@ -111,7 +110,6 @@ export function AuthOnboarding({ onSuccess }: Props) {
       );
       setForgotMode(null);
       setPassword("");
-      setResetMobile("");
       setResetCode("");
       setNewPassword("");
       setConfirmPassword("");
@@ -237,8 +235,8 @@ export function AuthOnboarding({ onSuccess }: Props) {
                   Reset Password
                 </h2>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
-                  Enter your account email and registered shop mobile number. If Telegram is linked,
-                  we will send a 6-digit code there.
+                  Enter your registered email ID. We will send a 6-digit reset code to your email
+                  (or linked Telegram chat).
                 </p>
               </div>
               <div>
@@ -251,19 +249,6 @@ export function AuthOnboarding({ onSuccess }: Props) {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="owner@yourshop.in"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Registered Mobile
-                </label>
-                <input
-                  type="tel"
-                  required
-                  value={resetMobile}
-                  onChange={(e) => setResetMobile(e.target.value)}
-                  placeholder="9876543210"
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
                 />
               </div>

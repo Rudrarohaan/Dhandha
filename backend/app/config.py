@@ -16,6 +16,14 @@ class Settings(BaseSettings):
     telegram_mode: str = "polling"  # "polling" | "webhook" | "disabled"
     telegram_webhook_url: str = ""
 
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = ""
+    smtp_use_tls: bool = True
+    allow_dev_reset_code: bool = True
+
     default_anomaly_threshold_pct: int = 40
 
 
