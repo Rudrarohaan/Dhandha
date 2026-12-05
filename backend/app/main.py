@@ -6,6 +6,8 @@ import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError
 from telegram import Update
 
 from app.api import ai_routes, auth, books_closing, transactions
@@ -19,32 +21,44 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    app.state.db_startup_error = None
+    try:
+        Base.metadata.create_all(bind=engine)
+    except Exception as exc:
+        logger.exception("Database startup check failed")
+        app.state.db_startup_error = f"{type(exc).__name__}: {exc}"
+
     tg_app = build_telegram_application()
     app.state.telegram_app = tg_app
 
     if tg_app is not None:
-        await tg_app.initialize()
-        await tg_app.start()
-        if settings.telegram_mode == "polling" and tg_app.updater is not None:
-            if os.environ.get("VERCEL"):
-                logger.warning(
-                    "Skipping Telegram polling on Vercel serverless; use TELEGRAM_MODE=webhook"
-                )
-            else:
-                await tg_app.updater.start_polling(drop_pending_updates=True)
-        elif settings.telegram_mode == "webhook" and settings.telegram_webhook_url:
-            await tg_app.bot.set_webhook(url=settings.telegram_webhook_url)
-        logger.info("Telegram bot started in %s mode", settings.telegram_mode)
+        try:
+            await tg_app.initialize()
+            await tg_app.start()
+            if settings.telegram_mode == "polling" and tg_app.updater is not None:
+                if os.environ.get("VERCEL"):
+                    logger.warning(
+                        "Skipping Telegram polling on Vercel serverless; use TELEGRAM_MODE=webhook"
+                    )
+                else:
+                    await tg_app.updater.start_polling(drop_pending_updates=True)
+            elif settings.telegram_mode == "webhook" and settings.telegram_webhook_url:
+                await tg_app.bot.set_webhook(url=settings.telegram_webhook_url)
+            logger.info("Telegram bot started in %s mode", settings.telegram_mode)
+        except Exception:
+            logger.exception("Telegram startup initialization failed; continuing API startup")
 
     try:
         yield
     finally:
         if tg_app is not None:
-            if tg_app.updater is not None and tg_app.updater.running:
-                await tg_app.updater.stop()
-            await tg_app.stop()
-            await tg_app.shutdown()
+            try:
+                if tg_app.updater is not None and tg_app.updater.running:
+                    await tg_app.updater.stop()
+                await tg_app.stop()
+                await tg_app.shutdown()
+            except Exception:
+                logger.exception("Telegram shutdown encountered an error")
 
 
 app = FastAPI(title=settings.app_name, version="1.1.0", lifespan=lifespan)
@@ -63,9 +77,38 @@ app.include_router(books_closing.router)
 app.include_router(ai_routes.router)
 
 
+@app.exception_handler(OperationalError)
+async def handle_db_operational_error(_request: Request, exc: OperationalError):
+    logger.exception("Database OperationalError")
+    msg = str(exc.orig) if getattr(exc, "orig", None) else str(exc)
+    hint = (
+        " If running on Vercel, use an IPv4-compatible PostgreSQL URL (e.g. Supabase Session/Transaction Pooler host on port 5432/6543, not direct db.*.supabase.co)."
+        if os.environ.get("VERCEL")
+        else ""
+    )
+    return JSONResponse(
+        status_code=503,
+        content={"detail": f"Database connection error: {msg}{hint}"},
+    )
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(_request: Request, exc: Exception):
+    logger.exception("Unhandled server exception")
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Server error ({type(exc).__name__}): {exc}"},
+    )
+
+
 @app.get("/health")
-def health():
-    return {"status": "ok", "app": settings.app_name}
+def health(request: Request):
+    db_err = getattr(request.app.state, "db_startup_error", None)
+    return {
+        "status": "degraded" if db_err else "ok",
+        "app": settings.app_name,
+        "db_startup_error": db_err,
+    }
 
 
 @app.post("/telegram/webhook")
