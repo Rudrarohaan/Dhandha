@@ -204,3 +204,162 @@ def test_party_edit_and_delete_requires_cleared_dues(tmp_path, monkeypatch):
 
         remaining = client.get("/api/parties?party_type=SUPPLIER", headers=headers).json()
         assert remaining == []
+
+
+def test_password_reset_and_change_flows(tmp_path, monkeypatch):
+    db_file = tmp_path / "test_pw_reset.db"
+    monkeypatch.setattr("app.config.settings.database_url", f"sqlite:///{db_file}")
+    monkeypatch.setattr("app.config.settings.telegram_mode", "disabled")
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from app import db as db_mod
+
+    test_engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+    TestSession = sessionmaker(bind=test_engine, autoflush=False, autocommit=False)
+    monkeypatch.setattr(db_mod, "engine", test_engine)
+    monkeypatch.setattr(db_mod, "SessionLocal", TestSession)
+    monkeypatch.setattr("app.main.engine", test_engine)
+
+    with TestClient(app) as client:
+        onboard = client.post(
+            "/api/onboarding",
+            json={
+                "email": "resetshop@example.com",
+                "password": "oldpassword1",
+                "business_name": "Reset Kirana",
+                "owner_name": "Anil",
+                "business_type": "Kirana",
+                "mobile": "+91 9822223333",
+                "start_date": "2026-11-28",
+                "opening_cash": rs(5_000),
+                "opening_bank": rs(5_000),
+            },
+        )
+        assert onboard.status_code == 201
+        token = onboard.json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+
+        # Change password while logged in rejects wrong current password
+        bad_chg = client.post(
+            "/api/auth/change-password",
+            json={"current_password": "wrong", "new_password": "newpassword1"},
+            headers=headers,
+        )
+        assert bad_chg.status_code == 400
+
+        # Change password succeeds with valid current password
+        ok_chg = client.post(
+            "/api/auth/change-password",
+            json={"current_password": "oldpassword1", "new_password": "midpassword2"},
+            headers=headers,
+        )
+        assert ok_chg.status_code == 200
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={"email": "resetshop@example.com", "password": "midpassword2"},
+            ).status_code
+            == 200
+        )
+
+        # Forgot password rejects mismatched mobile
+        bad_forgot = client.post(
+            "/api/auth/forgot-password",
+            json={"email": "resetshop@example.com", "mobile": "9999999999"},
+        )
+        assert bad_forgot.status_code == 400
+
+        # Forgot password matches normalized 10-digit mobile and issues single-use code
+        forgot = client.post(
+            "/api/auth/forgot-password",
+            json={"email": "resetshop@example.com", "mobile": "9822223333"},
+        )
+        assert forgot.status_code == 200
+        data = forgot.json()
+        assert data["delivery_channel"] == "mobile_verified"
+        code = data["dev_reset_code"]
+        assert code and len(code) == 6
+
+        # Wrong reset code rejected
+        bad_reset = client.post(
+            "/api/auth/reset-password",
+            json={"email": "resetshop@example.com", "code": "000000", "new_password": "finalpass99"},
+        )
+        assert bad_reset.status_code == 400
+
+        # Valid reset code updates password and consumes token
+        ok_reset = client.post(
+            "/api/auth/reset-password",
+            json={"email": "resetshop@example.com", "code": code, "new_password": "finalpass99"},
+        )
+        assert ok_reset.status_code == 200
+
+        # Replaying consumed token fails
+        replay_reset = client.post(
+            "/api/auth/reset-password",
+            json={"email": "resetshop@example.com", "code": code, "new_password": "otherpass99"},
+        )
+        assert replay_reset.status_code == 400
+
+        # Old password fails, new password logs in
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={"email": "resetshop@example.com", "password": "midpassword2"},
+            ).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                "/api/auth/login",
+                json={"email": "resetshop@example.com", "password": "finalpass99"},
+            ).status_code
+            == 200
+        )
+
+        # If Telegram is linked and enabled, code goes via Telegram and is omitted from HTTP response
+        with TestSession() as db:
+            from sqlalchemy import select
+            from app.models.business import TelegramLink, User
+
+            user = db.scalar(select(User).where(User.email == "resetshop@example.com"))
+            db.add(
+                TelegramLink(
+                    business_id=user.business_id,
+                    user_id=user.id,
+                    chat_id="123456789",
+                )
+            )
+            db.commit()
+
+        sent_payloads = []
+        monkeypatch.setattr("app.config.settings.telegram_mode", "polling")
+        monkeypatch.setattr("app.config.settings.telegram_bot_token", "dummy-token")
+        monkeypatch.setattr(
+            "app.api.auth._send_telegram_reset_code",
+            lambda chat_id, biz_name, otp: sent_payloads.append((chat_id, biz_name, otp)) or True,
+        )
+
+        tg_forgot = client.post(
+            "/api/auth/forgot-password",
+            json={"email": "resetshop@example.com", "mobile": "9822223333"},
+        )
+        assert tg_forgot.status_code == 200
+        tg_data = tg_forgot.json()
+        assert tg_data["delivery_channel"] == "telegram"
+        assert tg_data["dev_reset_code"] is None
+        assert len(sent_payloads) == 1
+        assert sent_payloads[0][0] == "123456789"
+
+        assert (
+            client.post(
+                "/api/auth/reset-password",
+                json={
+                    "email": "resetshop@example.com",
+                    "code": sent_payloads[0][2],
+                    "new_password": "tgresetpass1",
+                },
+            ).status_code
+            == 200
+        )

@@ -20,7 +20,16 @@ export function AuthOnboarding({ onSuccess }: Props) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Forgot / Reset password state
+  const [forgotMode, setForgotMode] = useState<null | "request" | "reset">(null);
+  const [resetMobile, setResetMobile] = useState("");
+  const [resetCode, setResetCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [devResetCode, setDevResetCode] = useState<string | null>(null);
 
   // Onboarding wizard state
   const [step, setStep] = useState<1 | 2 | 3>(1);
@@ -38,6 +47,7 @@ export function AuthOnboarding({ onSuccess }: Props) {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setNotice(null);
     setLoading(true);
     try {
       const session = await apiFetch<AuthSession>("/api/auth/login", null, {
@@ -47,6 +57,68 @@ export function AuthOnboarding({ onSuccess }: Props) {
       onSuccess(session);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleForgotRequest(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setLoading(true);
+    try {
+      const res = await apiFetch<{
+        delivery_channel: "telegram" | "mobile_verified";
+        message: string;
+        expires_in_minutes: number;
+        dev_reset_code: string | null;
+      }>("/api/auth/forgot-password", null, {
+        method: "POST",
+        body: JSON.stringify({ email, mobile: resetMobile }),
+      });
+      setNotice(res.message);
+      setDevResetCode(res.dev_reset_code);
+      setResetCode(res.dev_reset_code ?? "");
+      setForgotMode("reset");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Verification failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (newPassword.length < 6) {
+      setError("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setError("New passwords do not match.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await apiFetch<{ status: string; message: string }>(
+        "/api/auth/reset-password",
+        null,
+        {
+          method: "POST",
+          body: JSON.stringify({ email, code: resetCode.trim(), new_password: newPassword }),
+        }
+      );
+      setForgotMode(null);
+      setPassword("");
+      setResetMobile("");
+      setResetCode("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setDevResetCode(null);
+      setNotice(res.message);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Password reset failed");
     } finally {
       setLoading(false);
     }
@@ -116,7 +188,9 @@ export function AuthOnboarding({ onSuccess }: Props) {
             type="button"
             onClick={() => {
               setTab("login");
+              setForgotMode(null);
               setError(null);
+              setNotice(null);
             }}
             className={`flex-1 rounded-md py-2 transition ${
               tab === "login"
@@ -130,7 +204,9 @@ export function AuthOnboarding({ onSuccess }: Props) {
             type="button"
             onClick={() => {
               setTab("onboard");
+              setForgotMode(null);
               setError(null);
+              setNotice(null);
             }}
             className={`flex-1 rounded-md py-2 transition ${
               tab === "onboard"
@@ -147,44 +223,194 @@ export function AuthOnboarding({ onSuccess }: Props) {
             {error}
           </div>
         )}
+        {notice && (
+          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
+            {notice}
+          </div>
+        )}
 
         {tab === "login" ? (
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                Email
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="owner@yourshop.in"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
-                Password
-              </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
-              />
-            </div>
+          forgotMode === "request" ? (
+            <form onSubmit={handleForgotRequest} className="space-y-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  Reset Password
+                </h2>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
+                  Enter your account email and registered shop mobile number. If Telegram is linked,
+                  we will send a 6-digit code there.
+                </p>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="owner@yourshop.in"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Registered Mobile
+                </label>
+                <input
+                  type="tel"
+                  required
+                  value={resetMobile}
+                  onChange={(e) => setResetMobile(e.target.value)}
+                  placeholder="9876543210"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotMode(null);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Back to Sign In
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {loading ? "Verifying..." : "Send Reset Code"}
+                </button>
+              </div>
+            </form>
+          ) : forgotMode === "reset" ? (
+            <form onSubmit={handleResetPassword} className="space-y-4">
+              {devResetCode && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  One-time verified reset code:{" "}
+                  <span className="font-mono text-sm font-bold tracking-widest text-slate-900 dark:text-slate-100">
+                    {devResetCode}
+                  </span>
+                </div>
+              )}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  6-Digit Reset Code
+                </label>
+                <input
+                  required
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value)}
+                  placeholder="123456"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm tracking-widest focus:border-brand-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  New Password (min 6 chars)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Confirm New Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotMode(null);
+                    setDevResetCode(null);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex-1 rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {loading ? "Resetting..." : "Reset Password"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="owner@yourshop.in"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                    Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForgotMode("request");
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="text-xs font-medium text-brand-700 hover:underline dark:text-emerald-400"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+                />
+              </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
-            >
-              {loading ? "Signing in..." : "Sign In"}
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+              >
+                {loading ? "Signing in..." : "Sign In"}
+              </button>
+            </form>
+          )
         ) : (
           <form onSubmit={handleOnboardSubmit} className="space-y-4">
             <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400">

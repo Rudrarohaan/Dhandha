@@ -8,12 +8,13 @@ from app.models.accounting import (
     Transaction,
 )
 from app.models.bot_ai import AIExtractionLog, ConversationState
-from app.models.business import Business, TelegramLink, User
+from app.models.business import Business, PasswordResetToken, TelegramLink, User
 
 __all__ = [
     "Business",
     "User",
     "TelegramLink",
+    "PasswordResetToken",
     "Account",
     "Party",
     "Transaction",

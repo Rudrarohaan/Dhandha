@@ -165,6 +165,12 @@ export function SettingsView({
   const [threshold, setThreshold] = useState(String(business.anomaly_threshold_pct));
   const [linkCode, setLinkCode] = useState<string | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwSavedMsg, setPwSavedMsg] = useState<string | null>(null);
+  const [pwSaving, setPwSaving] = useState(false);
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -188,6 +194,42 @@ export function SettingsView({
       { method: "POST" }
     );
     setLinkCode(res.link_code);
+  }
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwError(null);
+    setPwSavedMsg(null);
+    if (newPassword.length < 6) {
+      setPwError("New password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwError("New passwords do not match.");
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const res = await apiFetch<{ status: string; message: string }>(
+        "/api/auth/change-password",
+        token,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            current_password: currentPassword,
+            new_password: newPassword,
+          }),
+        }
+      );
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPwSavedMsg(res.message);
+    } catch (err) {
+      setPwError(err instanceof Error ? err.message : "Failed to update password");
+    } finally {
+      setPwSaving(false);
+    }
   }
 
   return (
@@ -290,6 +332,71 @@ export function SettingsView({
           </div>
         )}
       </div>
+
+      <form
+        onSubmit={handleChangePassword}
+        className="space-y-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 lg:col-span-2"
+      >
+        <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+          Change Password
+        </h3>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Current Password
+            </label>
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="••••••••"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              New Password (min 6 chars)
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="••••••••"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 dark:text-slate-300">
+              Confirm New Password
+            </label>
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="••••••••"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+        </div>
+        {pwError && (
+          <p className="text-xs font-medium text-red-600 dark:text-rose-400">{pwError}</p>
+        )}
+        {pwSavedMsg && (
+          <p className="text-xs font-medium text-brand-700 dark:text-emerald-400">{pwSavedMsg}</p>
+        )}
+        <button
+          type="submit"
+          disabled={pwSaving}
+          className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-50"
+        >
+          {pwSaving ? "Updating..." : "Update Password"}
+        </button>
+      </form>
     </div>
   );
 }

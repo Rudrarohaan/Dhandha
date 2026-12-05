@@ -38,6 +38,29 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    mobile: str = Field(min_length=6, max_length=30)
+
+
+class ForgotPasswordResponse(BaseModel):
+    delivery_channel: Literal["telegram", "mobile_verified"]
+    message: str
+    expires_in_minutes: int
+    dev_reset_code: str | None = None
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    code: str = Field(min_length=6, max_length=12)
+    new_password: str = Field(min_length=6, max_length=128)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=6, max_length=128)
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

@@ -1,9 +1,13 @@
-"""Authentication, onboarding, business settings, and Telegram link code endpoints."""
+"""Authentication, onboarding, password reset, business settings, and Telegram link code endpoints."""
 
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import logging
 import secrets
-from datetime import timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status
+import httpx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -17,17 +21,65 @@ from app.api.auth_utils import (
     hash_password,
     verify_password,
 )
+from app.config import settings
 from app.db import get_db, utcnow
-from app.models.business import Business, TelegramLink, User
+from app.models.business import Business, PasswordResetToken, TelegramLink, User
 from app.schemas.api import (
     BusinessUpdate,
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     LoginRequest,
     OnboardingRequest,
+    ResetPasswordRequest,
     TelegramLinkCodeResponse,
     TokenResponse,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["auth-business"])
+
+RESET_CODE_TTL_MINUTES = 15
+RESET_MAX_ATTEMPTS = 5
+
+
+def _as_utc(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt
+
+
+def _digits_only(value: str) -> str:
+    return "".join(ch for ch in value if ch.isdigit())
+
+
+def _mobiles_match(provided: str, stored: str) -> bool:
+    left = _digits_only(provided)
+    right = _digits_only(stored)
+    if not left or not right:
+        return False
+    if left == right:
+        return True
+    return len(left) >= 10 and len(right) >= 10 and left[-10:] == right[-10:]
+
+
+def _hash_reset_code(user_id: int, code: str) -> str:
+    payload = f"{user_id}:{code.strip()}:{settings.secret_key}".encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def _send_telegram_reset_code(chat_id: str, business_name: str, code: str) -> bool:
+    if not settings.telegram_bot_token or settings.telegram_mode == "disabled":
+        return False
+    url = f"https://api.telegram.org/bot{settings.telegram_bot_token}/sendMessage"
+    text = (
+        f"Password reset code for {business_name}: {code}\n"
+        f"Valid for {RESET_CODE_TTL_MINUTES} minutes. Ignore if you did not request this."
+    )
+    try:
+        resp = httpx.post(url, json={"chat_id": chat_id, "text": text}, timeout=5.0)
+        return resp.is_success
+    except httpx.HTTPError as exc:
+        logger.warning("Failed sending Telegram password reset code: %s", exc)
+        return False
 
 
 @router.post("/onboarding", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -90,6 +142,133 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
         business_name=biz.name,
         owner_name=biz.owner_name,
     )
+
+
+@router.post("/auth/forgot-password", response_model=ForgotPasswordResponse)
+def forgot_password(req: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = get_user_by_email(db, req.email)
+    biz = db.get(Business, user.business_id) if user is not None else None
+    if user is None or biz is None or not _mobiles_match(req.mobile, biz.mobile):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Email or registered business mobile does not match",
+        )
+
+    now = utcnow()
+    active_tokens = db.scalars(
+        select(PasswordResetToken).where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        )
+    ).all()
+    for row in active_tokens:
+        row.used_at = now
+
+    code = f"{secrets.randbelow(900000) + 100000}"
+    expires_at = now + timedelta(minutes=RESET_CODE_TTL_MINUTES)
+
+    telegram_link = db.scalar(
+        select(TelegramLink).where(
+            TelegramLink.user_id == user.id,
+            TelegramLink.chat_id.is_not(None),
+        )
+    )
+    sent_via_telegram = (
+        telegram_link is not None
+        and telegram_link.chat_id is not None
+        and _send_telegram_reset_code(telegram_link.chat_id, biz.name, code)
+    )
+
+    channel = "telegram" if sent_via_telegram else "mobile_verified"
+    db.add(
+        PasswordResetToken(
+            user_id=user.id,
+            code_hash=_hash_reset_code(user.id, code),
+            channel=channel,
+            expires_at=expires_at,
+        )
+    )
+    db.commit()
+
+    if sent_via_telegram:
+        return ForgotPasswordResponse(
+            delivery_channel="telegram",
+            message="A 6-digit reset code has been sent to your linked Telegram chat.",
+            expires_in_minutes=RESET_CODE_TTL_MINUTES,
+            dev_reset_code=None,
+        )
+
+    return ForgotPasswordResponse(
+        delivery_channel="mobile_verified",
+        message="Registered mobile verified. Use the one-time reset code below to set a new password.",
+        expires_in_minutes=RESET_CODE_TTL_MINUTES,
+        dev_reset_code=code,
+    )
+
+
+@router.post("/auth/reset-password")
+def reset_password(req: ResetPasswordRequest, db: Session = Depends(get_db)):
+    user = get_user_by_email(db, req.email)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset code",
+        )
+
+    now = utcnow()
+    token_row = db.scalar(
+        select(PasswordResetToken)
+        .where(
+            PasswordResetToken.user_id == user.id,
+            PasswordResetToken.used_at.is_(None),
+        )
+        .order_by(PasswordResetToken.id.desc())
+    )
+    if (
+        token_row is None
+        or _as_utc(token_row.expires_at) < now
+        or token_row.attempts >= RESET_MAX_ATTEMPTS
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset code",
+        )
+
+    expected_hash = _hash_reset_code(user.id, req.code)
+    if not hmac.compare_digest(token_row.code_hash, expected_hash):
+        token_row.attempts += 1
+        if token_row.attempts >= RESET_MAX_ATTEMPTS:
+            token_row.used_at = now
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset code",
+        )
+
+    user.password_hash = hash_password(req.new_password)
+    token_row.used_at = now
+    db.commit()
+    return {
+        "status": "ok",
+        "message": "Password has been reset. You can now sign in with your new password.",
+    }
+
+
+@router.post("/auth/change-password")
+def change_password(
+    req: ChangePasswordRequest,
+    auth: tuple[User, Business] = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    user, _ = auth
+    if not verify_password(req.current_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect",
+        )
+    user.password_hash = hash_password(req.new_password)
+    db.commit()
+    return {"status": "ok", "message": "Password updated successfully."}
 
 
 @router.post("/auth/telegram-link-code", response_model=TelegramLinkCodeResponse)
