@@ -13,7 +13,7 @@ from telegram import Update
 from app.api import ai_routes, auth, books_closing, transactions
 from app.bot.handlers import build_telegram_application
 from app.config import settings
-from app.db import Base, engine
+from app.db import Base, engine, is_ephemeral_vercel_db, resolve_configured_database_url
 import app.models  # noqa: F401
 
 logger = logging.getLogger(__name__)
@@ -22,11 +22,16 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.db_startup_error = None
-    try:
-        Base.metadata.create_all(bind=engine)
-    except Exception as exc:
-        logger.exception("Database startup check failed")
-        app.state.db_startup_error = f"{type(exc).__name__}: {exc}"
+    if is_ephemeral_vercel_db():
+        app.state.db_startup_error = (
+            "Persistent DATABASE_URL is not configured on Vercel; ephemeral SQLite cannot persist accounts across serverless requests."
+        )
+    else:
+        try:
+            Base.metadata.create_all(bind=engine)
+        except Exception as exc:
+            logger.exception("Database startup check failed")
+            app.state.db_startup_error = f"{type(exc).__name__}: {exc}"
 
     tg_app = build_telegram_application()
     app.state.telegram_app = tg_app
@@ -71,6 +76,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.middleware("http")
+async def require_persistent_db_on_vercel(request: Request, call_next):
+    if request.url.path.startswith("/api/") and is_ephemeral_vercel_db():
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": (
+                    "Persistent database is not configured on Vercel. Add DATABASE_URL "
+                    "(PostgreSQL / Supabase Session or Transaction Pooler URI) in Vercel "
+                    "Environment Variables and redeploy."
+                )
+            },
+        )
+    return await call_next(request)
+
+
 app.include_router(auth.router)
 app.include_router(transactions.router)
 app.include_router(books_closing.router)
@@ -104,9 +126,16 @@ async def handle_unexpected_error(_request: Request, exc: Exception):
 @app.get("/health")
 def health(request: Request):
     db_err = getattr(request.app.state, "db_startup_error", None)
+    resolved = resolve_configured_database_url()
+    db_backend = (
+        "unconfigured_vercel_sqlite"
+        if is_ephemeral_vercel_db()
+        else ("sqlite" if resolved.startswith("sqlite") else "postgresql")
+    )
     return {
         "status": "degraded" if db_err else "ok",
         "app": settings.app_name,
+        "database_backend": db_backend,
         "db_startup_error": db_err,
     }
 

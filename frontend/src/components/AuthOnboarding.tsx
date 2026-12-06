@@ -8,6 +8,7 @@ import { AuthSession } from "@/lib/types";
 
 interface Props {
   onSuccess: (session: AuthSession) => void;
+  sessionNotice?: string | null;
 }
 
 interface OpeningPartyDraft {
@@ -15,11 +16,11 @@ interface OpeningPartyDraft {
   amount: string;
 }
 
-export function AuthOnboarding({ onSuccess }: Props) {
+export function AuthOnboarding({ onSuccess, sessionNotice }: Props) {
   const [tab, setTab] = useState<"login" | "onboard">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(sessionNotice ?? null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 

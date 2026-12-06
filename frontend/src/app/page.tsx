@@ -93,6 +93,7 @@ export default function DashboardPage() {
   }>({ open: false });
   const [closingModalDate, setClosingModalDate] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
 
   useEffect(() => {
     const raw = window.localStorage.getItem("bs_session");
@@ -159,6 +160,11 @@ export default function DashboardPage() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         window.localStorage.removeItem("bs_session");
+        setAuthNotice(
+          err.message && err.message !== "Request failed (401)"
+            ? `Signed out: ${err.message}. Please sign in again.`
+            : "Your session expired. Please sign in again."
+        );
         setSession(null);
         return;
       }
@@ -172,16 +178,18 @@ export default function DashboardPage() {
 
   function handleAuthSuccess(s: AuthSession) {
     window.localStorage.setItem("bs_session", JSON.stringify(s));
+    setAuthNotice(null);
     setSession(s);
   }
 
   function handleLogout() {
     window.localStorage.removeItem("bs_session");
+    setAuthNotice(null);
     setSession(null);
   }
 
   if (!session) {
-    return <AuthOnboarding onSuccess={handleAuthSuccess} />;
+    return <AuthOnboarding onSuccess={handleAuthSuccess} sessionNotice={authNotice} />;
   }
 
   return (

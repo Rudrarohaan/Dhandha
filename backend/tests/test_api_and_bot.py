@@ -379,3 +379,46 @@ def test_password_reset_and_change_flows(tmp_path, monkeypatch):
         assert email_forgot.json()["dev_reset_code"] is None
         assert len(emailed_payloads) == 1
         assert emailed_payloads[0][0] == "resetshop@example.com"
+
+
+def test_vercel_database_url_resolution_and_ephemeral_guard(monkeypatch):
+    from app.db import (
+        is_ephemeral_vercel_db,
+        normalize_database_url,
+        resolve_configured_database_url,
+    )
+
+    normalized = normalize_database_url(
+        "postgres://user:pass@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require&pgbouncer=true&supa=base-pooler.x"
+    )
+    assert normalized == (
+        "postgresql+psycopg://user:pass@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require"
+    )
+
+    monkeypatch.setenv("POSTGRES_URL", "postgres://u:p@host:5432/db?sslmode=require")
+    monkeypatch.setattr("app.config.settings.database_url", "sqlite:///./business_saathi.db")
+    assert (
+        resolve_configured_database_url()
+        == "postgres://u:p@host:5432/db?sslmode=require"
+    )
+    monkeypatch.setenv("VERCEL", "1")
+    assert not is_ephemeral_vercel_db()
+
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_PRISMA_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL_NON_POOLING", raising=False)
+    monkeypatch.delenv("SUPABASE_DB_URL", raising=False)
+    assert is_ephemeral_vercel_db()
+
+    with TestClient(app) as client:
+        health = client.get("/health")
+        assert health.status_code == 200
+        assert health.json()["database_backend"] == "unconfigured_vercel_sqlite"
+
+        blocked = client.post(
+            "/api/auth/login",
+            json={"email": "a@b.com", "password": "secret"},
+        )
+        assert blocked.status_code == 503
+        assert "DATABASE_URL" in blocked.json()["detail"]
