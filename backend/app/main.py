@@ -7,7 +7,8 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from telegram import Update
 
 from app.api import ai_routes, auth, books_closing, transactions
@@ -28,7 +29,14 @@ async def lifespan(app: FastAPI):
         )
     else:
         try:
-            Base.metadata.create_all(bind=engine)
+            if os.environ.get("VERCEL"):
+                try:
+                    with engine.connect() as conn:
+                        conn.execute(text('SELECT 1 FROM "user" LIMIT 1'))
+                except ProgrammingError:
+                    Base.metadata.create_all(bind=engine)
+            else:
+                Base.metadata.create_all(bind=engine)
         except Exception as exc:
             logger.exception("Database startup check failed")
             app.state.db_startup_error = f"{type(exc).__name__}: {exc}"

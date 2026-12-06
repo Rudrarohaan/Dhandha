@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   ClipboardList,
@@ -94,6 +94,12 @@ export default function DashboardPage() {
   const [closingModalDate, setClosingModalDate] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [loadingView, setLoadingView] = useState(false);
+
+  const loadedRangeKeyRef = useRef<string | null>(null);
+  const loadedTabsRef = useRef<Set<NavSection>>(new Set());
+  const navRef = useRef<NavSection>(nav);
+  navRef.current = nav;
 
   useEffect(() => {
     const raw = window.localStorage.getItem("bs_session");
@@ -121,69 +127,113 @@ export default function DashboardPage() {
     endDate = customEnd;
   }
 
-  const refreshData = useCallback(async () => {
-    if (!session) return;
-    setLoadError(null);
-    const qs = `start_date=${startDate}&end_date=${endDate}`;
-    const t = session.access_token;
-    try {
-      const [ov, pts, biz] = await Promise.all([
-        apiFetch<OverviewData>(`/api/overview?${qs}`, t),
-        apiFetch<PartyItem[]>(`/api/parties?as_of=${endDate}`, t),
-        apiFetch<any>("/api/business", t),
-      ]);
-      setOverview(ov);
-      setParties(pts);
-      setBusiness(biz);
-
-      if (nav === "transactions") {
+  const fetchTab = useCallback(
+    async (targetNav: NavSection, t: string, qs: string, force = false) => {
+      if (targetNav === "overview" || targetNav === "settings") {
+        return;
+      }
+      if (!force && loadedTabsRef.current.has(targetNav)) {
+        return;
+      }
+      if (targetNav === "transactions") {
         setTransactions(
           await apiFetch<TransactionItem[]>(`/api/transactions?${qs}&include_reversed=true`, t)
         );
-      } else if (nav === "sales") {
+      } else if (targetNav === "sales") {
         setSalesBook(await apiFetch(`/api/books/sales?${qs}`, t));
-      } else if (nav === "purchases") {
+      } else if (targetNav === "purchases") {
         setPurchaseBook(await apiFetch(`/api/books/purchases?${qs}`, t));
-      } else if (nav === "expenses") {
+      } else if (targetNav === "expenses") {
         setExpenseBook(await apiFetch(`/api/books/expenses?${qs}`, t));
-      } else if (nav === "cash-bank") {
+      } else if (targetNav === "cash-bank") {
         setCashBankBook(await apiFetch(`/api/books/cash-bank?${qs}`, t));
-      } else if (nav === "customer-credit") {
+      } else if (targetNav === "customer-credit") {
         setCustomerBook(await apiFetch(`/api/books/customer-credit?${qs}`, t));
-      } else if (nav === "supplier-credit") {
+      } else if (targetNav === "supplier-credit") {
         setSupplierBook(await apiFetch(`/api/books/supplier-credit?${qs}`, t));
-      } else if (nav === "capital-other") {
+      } else if (targetNav === "capital-other") {
         setCapitalBook(await apiFetch(`/api/books/capital-other?${qs}`, t));
-      } else if (nav === "reports") {
+      } else if (targetNav === "reports") {
         setClosings(await apiFetch<DailyClosingItem[]>("/api/closings", t));
       }
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        window.localStorage.removeItem("bs_session");
-        setAuthNotice(
-          err.message && err.message !== "Request failed (401)"
-            ? `Signed out: ${err.message}. Please sign in again.`
-            : "Your session expired. Please sign in again."
-        );
-        setSession(null);
+      loadedTabsRef.current.add(targetNav);
+    },
+    []
+  );
+
+  const runLoad = useCallback(
+    async (forceAll: boolean) => {
+      if (!session) return;
+      setLoadError(null);
+      const t = session.access_token;
+      const qs = `start_date=${startDate}&end_date=${endDate}`;
+      const rangeKey = `${t}:${startDate}:${endDate}`;
+      const activeNav = navRef.current;
+      const needsCore = forceAll || loadedRangeKeyRef.current !== rangeKey;
+
+      if (!needsCore && (activeNav === "overview" || activeNav === "settings" || loadedTabsRef.current.has(activeNav))) {
         return;
       }
-      setLoadError(err instanceof Error ? err.message : "Failed to load data");
-    }
-  }, [session, nav, startDate, endDate]);
+
+      setLoadingView(true);
+      try {
+        if (needsCore) {
+          loadedTabsRef.current.clear();
+          loadedRangeKeyRef.current = rangeKey;
+          const [ov, pts, biz] = await Promise.all([
+            apiFetch<OverviewData>(`/api/overview?${qs}`, t),
+            apiFetch<PartyItem[]>(`/api/parties?as_of=${endDate}`, t),
+            apiFetch<any>("/api/business", t),
+            fetchTab(activeNav, t, qs, true),
+          ]);
+          setOverview(ov);
+          setParties(pts);
+          setBusiness(biz);
+        } else {
+          await fetchTab(activeNav, t, qs, false);
+        }
+      } catch (err) {
+        if (needsCore) {
+          loadedRangeKeyRef.current = null;
+        }
+        if (err instanceof ApiError && err.status === 401) {
+          window.localStorage.removeItem("bs_session");
+          loadedRangeKeyRef.current = null;
+          loadedTabsRef.current.clear();
+          setAuthNotice(
+            err.message && err.message !== "Request failed (401)"
+              ? `Signed out: ${err.message}. Please sign in again.`
+              : "Your session expired. Please sign in again."
+          );
+          setSession(null);
+          return;
+        }
+        setLoadError(err instanceof Error ? err.message : "Failed to load data");
+      } finally {
+        setLoadingView(false);
+      }
+    },
+    [session, startDate, endDate, fetchTab]
+  );
+
+  const refreshData = useCallback(() => runLoad(true), [runLoad]);
 
   useEffect(() => {
-    refreshData();
-  }, [refreshData]);
+    void runLoad(false);
+  }, [runLoad, nav]);
 
   function handleAuthSuccess(s: AuthSession) {
     window.localStorage.setItem("bs_session", JSON.stringify(s));
+    loadedRangeKeyRef.current = null;
+    loadedTabsRef.current.clear();
     setAuthNotice(null);
     setSession(s);
   }
 
   function handleLogout() {
     window.localStorage.removeItem("bs_session");
+    loadedRangeKeyRef.current = null;
+    loadedTabsRef.current.clear();
     setAuthNotice(null);
     setSession(null);
   }
@@ -357,6 +407,11 @@ export default function DashboardPage() {
           {loadError && (
             <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">
               {loadError}
+            </div>
+          )}
+          {loadingView && (
+            <div className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+              Loading {NAV_ITEMS.find((i) => i.id === nav)?.label}...
             </div>
           )}
 

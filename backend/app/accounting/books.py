@@ -88,6 +88,49 @@ def get_account_balance(
     return total_cr - total_dr
 
 
+def get_account_balances_by_codes(
+    db: Session,
+    business_id: int,
+    codes: tuple[str, ...] | list[str],
+    as_of_date: date | None = None,
+) -> dict[str, int]:
+    """Return natural-sign balances (paise) keyed by account code in a single grouped query."""
+    accounts = db.scalars(
+        select(Account).where(Account.business_id == business_id, Account.code.in_(codes))
+    ).all()
+    by_id = {a.id: a for a in accounts}
+    balances = {a.code: 0 for a in accounts}
+    for code in codes:
+        balances.setdefault(code, 0)
+    if not by_id:
+        return balances
+
+    stmt = (
+        select(
+            JournalLine.account_id,
+            func.coalesce(func.sum(JournalLine.debit), 0),
+            func.coalesce(func.sum(JournalLine.credit), 0),
+        )
+        .join(JournalEntry, JournalLine.journal_entry_id == JournalEntry.id)
+        .where(
+            JournalLine.business_id == business_id,
+            JournalLine.account_id.in_(list(by_id.keys())),
+        )
+        .group_by(JournalLine.account_id)
+    )
+    if as_of_date is not None:
+        stmt = stmt.where(JournalEntry.entry_date <= as_of_date)
+
+    for account_id, total_dr, total_cr in db.execute(stmt).all():
+        acct = by_id[account_id]
+        dr = int(total_dr or 0)
+        cr = int(total_cr or 0)
+        balances[acct.code] = (
+            (dr - cr) if acct.account_type in DEBIT_NORMAL_TYPES else (cr - dr)
+        )
+    return balances
+
+
 def get_party_balance(
     db: Session, business_id: int, party_id: int, as_of_date: date | None = None
 ) -> int:
@@ -141,6 +184,41 @@ def get_all_party_balances(
     if not include_inactive:
         stmt = stmt.where(Party.is_active.is_(True))
     parties = db.scalars(stmt.order_by(Party.name)).all()
+    if not parties:
+        return []
+
+    control_code = (
+        CUSTOMER_RECEIVABLE_CODE
+        if party_type == PartyType.CUSTOMER
+        else SUPPLIER_PAYABLE_CODE
+    )
+    control_account = get_account_by_code(db, business_id, control_code)
+    party_ids = [p.id for p in parties]
+
+    bal_stmt = (
+        select(
+            JournalLine.party_id,
+            func.coalesce(func.sum(JournalLine.debit), 0),
+            func.coalesce(func.sum(JournalLine.credit), 0),
+        )
+        .join(JournalEntry, JournalLine.journal_entry_id == JournalEntry.id)
+        .where(
+            JournalLine.business_id == business_id,
+            JournalLine.account_id == control_account.id,
+            JournalLine.party_id.in_(party_ids),
+        )
+        .group_by(JournalLine.party_id)
+    )
+    if as_of_date is not None:
+        bal_stmt = bal_stmt.where(JournalEntry.entry_date <= as_of_date)
+
+    totals_by_party: dict[int, int] = {}
+    is_customer = party_type == PartyType.CUSTOMER
+    for pid, total_dr, total_cr in db.execute(bal_stmt).all():
+        dr = int(total_dr or 0)
+        cr = int(total_cr or 0)
+        totals_by_party[int(pid)] = (dr - cr) if is_customer else (cr - dr)
+
     return [
         {
             "party_id": p.id,
@@ -148,7 +226,7 @@ def get_all_party_balances(
             "party_type": p.party_type,
             "phone": p.phone,
             "opening_balance": p.opening_balance,
-            "balance": get_party_balance(db, business_id, p.id, as_of_date=as_of_date),
+            "balance": totals_by_party.get(p.id, 0),
         }
         for p in parties
     ]

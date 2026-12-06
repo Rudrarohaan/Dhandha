@@ -5,7 +5,6 @@ from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
-from sqlalchemy.pool import NullPool
 
 from app.config import settings
 
@@ -79,7 +78,9 @@ def _build_engine(database_url: str):
         "future": True,
     }
     if not is_sqlite and is_vercel:
-        engine_kwargs["poolclass"] = NullPool
+        engine_kwargs["pool_size"] = 2
+        engine_kwargs["max_overflow"] = 3
+        engine_kwargs["pool_recycle"] = 300
     eng = create_engine(url, **engine_kwargs)
 
     if is_sqlite:

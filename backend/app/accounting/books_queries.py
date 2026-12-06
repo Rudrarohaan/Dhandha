@@ -38,26 +38,36 @@ def get_overview(
     if biz is None:
         raise ValueError(f"Business {business_id} not found")
 
-    cash_bal = books.get_account_balance(db, business_id, CASH_CODE, as_of_date=end_date)
-    bank_bal = books.get_account_balance(db, business_id, BANK_CODE, as_of_date=end_date)
-    customer_outstanding = books.get_account_balance(
-        db, business_id, CUSTOMER_RECEIVABLE_CODE, as_of_date=end_date
+    acct_balances = books.get_account_balances_by_codes(
+        db,
+        business_id,
+        (
+            CASH_CODE,
+            BANK_CODE,
+            CUSTOMER_RECEIVABLE_CODE,
+            SUPPLIER_PAYABLE_CODE,
+            EXPENSE_PAYABLE_CODE,
+        ),
+        as_of_date=end_date,
     )
-    supplier_outstanding = books.get_account_balance(
-        db, business_id, SUPPLIER_PAYABLE_CODE, as_of_date=end_date
-    )
-    expense_payable = books.get_account_balance(
-        db, business_id, EXPENSE_PAYABLE_CODE, as_of_date=end_date
-    )
+    cash_bal = acct_balances[CASH_CODE]
+    bank_bal = acct_balances[BANK_CODE]
+    customer_outstanding = acct_balances[CUSTOMER_RECEIVABLE_CODE]
+    supplier_outstanding = acct_balances[SUPPLIER_PAYABLE_CODE]
+    expense_payable = acct_balances[EXPENSE_PAYABLE_CODE]
 
-    txns = db.scalars(
+    trend_30d_start = end_date - timedelta(days=29)
+    txn_query_start = min(start_date, trend_30d_start)
+    all_txns_window = db.scalars(
         select(Transaction).where(
             Transaction.business_id == business_id,
-            Transaction.txn_date >= start_date,
+            Transaction.txn_date >= txn_query_start,
             Transaction.txn_date <= end_date,
             Transaction.status == TxnStatus.POSTED.value,
         )
     ).all()
+
+    txns = [t for t in all_txns_window if t.txn_date >= start_date]
 
     purchases_total = sum(t.total_amount for t in txns if t.txn_type == TxnType.PURCHASE.value)
     expenses_total = sum(
@@ -76,20 +86,19 @@ def get_overview(
                 expense_by_category.get("OTHER_EXPENSES", 0) + t.total_amount
             )
 
-    closings = db.scalars(
+    all_closings_rows = db.scalars(
         select(DailyClosing)
         .where(
             DailyClosing.business_id == business_id,
-            DailyClosing.closing_date >= start_date,
             DailyClosing.closing_date <= end_date,
         )
         .order_by(DailyClosing.closing_date.asc())
     ).all()
 
+    closings = [c for c in all_closings_rows if c.closing_date >= start_date]
     completed_sales = sum(
         c.net_sales for c in closings if c.status == ClosingStatus.COMPLETED.value
     )
-    # Include credit sales on unclosed days in the range so live credit sales reflect immediately
     closed_dates = {c.closing_date for c in closings if c.status == ClosingStatus.COMPLETED.value}
     open_day_credit_sales = sum(
         t.credit_amount
@@ -97,16 +106,7 @@ def get_overview(
         if t.txn_type == TxnType.CREDIT_SALE.value and t.txn_date not in closed_dates
     )
 
-    # Pending closings from business.start_date up to end_date
-    all_closings = {
-        c.closing_date: c.status
-        for c in db.scalars(
-            select(DailyClosing).where(
-                DailyClosing.business_id == business_id,
-                DailyClosing.closing_date <= end_date,
-            )
-        ).all()
-    }
+    all_closings = {c.closing_date: c.status for c in all_closings_rows}
     pending_dates: list[str] = []
     cursor = biz.start_date
     while cursor <= end_date:
@@ -117,29 +117,15 @@ def get_overview(
 
     end_closing_status = all_closings.get(end_date, ClosingStatus.PENDING.value)
 
-    trend_30d_start = end_date - timedelta(days=29)
     closings_30d = {
-        c.closing_date: c
-        for c in db.scalars(
-            select(DailyClosing).where(
-                DailyClosing.business_id == business_id,
-                DailyClosing.closing_date >= trend_30d_start,
-                DailyClosing.closing_date <= end_date,
-            )
-        ).all()
+        c.closing_date: c for c in all_closings_rows if c.closing_date >= trend_30d_start
     }
-    txns_30d = db.scalars(
-        select(Transaction).where(
-            Transaction.business_id == business_id,
-            Transaction.txn_date >= trend_30d_start,
-            Transaction.txn_date <= end_date,
-            Transaction.status == TxnStatus.POSTED.value,
-            Transaction.txn_type == TxnType.CREDIT_SALE.value,
-        )
-    ).all()
     open_credit_by_day: dict[date, int] = {}
-    for t in txns_30d:
-        open_credit_by_day[t.txn_date] = open_credit_by_day.get(t.txn_date, 0) + t.credit_amount
+    for t in all_txns_window:
+        if t.txn_date >= trend_30d_start and t.txn_type == TxnType.CREDIT_SALE.value:
+            open_credit_by_day[t.txn_date] = (
+                open_credit_by_day.get(t.txn_date, 0) + t.credit_amount
+            )
 
     def _build_daily_series(s_date: date, e_date: date) -> list[dict]:
         pts: list[dict] = []
@@ -347,12 +333,13 @@ def get_capital_other_book(
         end_date=end_date,
         txn_types=_CAPITAL_OTHER_TYPES,
     )
+    bals = books.get_account_balances_by_codes(
+        db, business_id, ("3001", "3002", "2100", "1200"), as_of_date=end_date
+    )
     return {
-        "capital_balance": books.get_account_balance(db, business_id, "3001", as_of_date=end_date),
-        "drawings_balance": books.get_account_balance(db, business_id, "3002", as_of_date=end_date),
-        "loans_balance": books.get_account_balance(db, business_id, "2100", as_of_date=end_date),
-        "fixed_assets_balance": books.get_account_balance(
-            db, business_id, "1200", as_of_date=end_date
-        ),
+        "capital_balance": bals["3001"],
+        "drawings_balance": bals["3002"],
+        "loans_balance": bals["2100"],
+        "fixed_assets_balance": bals["1200"],
         "transactions": txns,
     }
