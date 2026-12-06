@@ -31,6 +31,7 @@ import {
 } from "@/components/SevenBooksViews";
 import { TransactionModal } from "@/components/TransactionModal";
 import { TransactionsView } from "@/components/TransactionsView";
+import { DashboardTabSkeleton } from "@/components/SkeletonLoaders";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
@@ -94,7 +95,8 @@ export default function DashboardPage() {
   const [closingModalDate, setClosingModalDate] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [loadingView, setLoadingView] = useState(false);
+  const [loadedRangeKey, setLoadedRangeKey] = useState<string | null>(null);
+  const [loadedTabs, setLoadedTabs] = useState<Partial<Record<NavSection, boolean>>>({});
 
   const loadedRangeKeyRef = useRef<string | null>(null);
   const loadedTabsRef = useRef<Set<NavSection>>(new Set());
@@ -157,6 +159,7 @@ export default function DashboardPage() {
         setClosings(await apiFetch<DailyClosingItem[]>("/api/closings", t));
       }
       loadedTabsRef.current.add(targetNav);
+      setLoadedTabs((prev) => (prev[targetNav] ? prev : { ...prev, [targetNav]: true }));
     },
     []
   );
@@ -175,11 +178,14 @@ export default function DashboardPage() {
         return;
       }
 
-      setLoadingView(true);
       try {
         if (needsCore) {
           loadedTabsRef.current.clear();
           loadedRangeKeyRef.current = rangeKey;
+          if (!forceAll) {
+            setLoadedTabs({});
+            setLoadedRangeKey(null);
+          }
           const [ov, pts, biz] = await Promise.all([
             apiFetch<OverviewData>(`/api/overview?${qs}`, t),
             apiFetch<PartyItem[]>(`/api/parties?as_of=${endDate}`, t),
@@ -189,17 +195,21 @@ export default function DashboardPage() {
           setOverview(ov);
           setParties(pts);
           setBusiness(biz);
+          setLoadedRangeKey(rangeKey);
         } else {
           await fetchTab(activeNav, t, qs, false);
         }
       } catch (err) {
         if (needsCore) {
           loadedRangeKeyRef.current = null;
+          setLoadedRangeKey(null);
         }
         if (err instanceof ApiError && err.status === 401) {
           window.localStorage.removeItem("bs_session");
           loadedRangeKeyRef.current = null;
           loadedTabsRef.current.clear();
+          setLoadedRangeKey(null);
+          setLoadedTabs({});
           setAuthNotice(
             err.message && err.message !== "Request failed (401)"
               ? `Signed out: ${err.message}. Please sign in again.`
@@ -209,8 +219,6 @@ export default function DashboardPage() {
           return;
         }
         setLoadError(err instanceof Error ? err.message : "Failed to load data");
-      } finally {
-        setLoadingView(false);
       }
     },
     [session, startDate, endDate, fetchTab]
@@ -226,6 +234,8 @@ export default function DashboardPage() {
     window.localStorage.setItem("bs_session", JSON.stringify(s));
     loadedRangeKeyRef.current = null;
     loadedTabsRef.current.clear();
+    setLoadedRangeKey(null);
+    setLoadedTabs({});
     setAuthNotice(null);
     setSession(s);
   }
@@ -234,6 +244,10 @@ export default function DashboardPage() {
     window.localStorage.removeItem("bs_session");
     loadedRangeKeyRef.current = null;
     loadedTabsRef.current.clear();
+    setLoadedRangeKey(null);
+    setLoadedTabs({});
+    setOverview(null);
+    setBusiness(null);
     setAuthNotice(null);
     setSession(null);
   }
@@ -241,6 +255,17 @@ export default function DashboardPage() {
   if (!session) {
     return <AuthOnboarding onSuccess={handleAuthSuccess} sessionNotice={authNotice} />;
   }
+
+  const currentRangeKey = `${session.access_token}:${startDate}:${endDate}`;
+  const isRangeSynced = loadedRangeKey === currentRangeKey;
+  const isTabReady =
+    isRangeSynced &&
+    (nav === "overview"
+      ? overview !== null
+      : nav === "settings"
+        ? business !== null
+        : Boolean(loadedTabs[nav]));
+  const showSkeleton = !isTabReady && !loadError;
 
   return (
     <div className="flex min-h-screen bg-slate-50 dark:bg-slate-950">
@@ -409,109 +434,109 @@ export default function DashboardPage() {
               {loadError}
             </div>
           )}
-          {loadingView && (
-            <div className="mb-4 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-              Loading {NAV_ITEMS.find((i) => i.id === nav)?.label}...
-            </div>
-          )}
+          {showSkeleton ? (
+            <DashboardTabSkeleton nav={nav} />
+          ) : (
+            <>
+              {nav === "overview" && overview && (
+                <OverviewView
+                  data={overview}
+                  onQuickAction={(t) => setTxnModal({ open: true, defaultType: t })}
+                  onOpenClosing={(d) => setClosingModalDate(d || endDate)}
+                />
+              )}
 
-          {nav === "overview" && overview && (
-            <OverviewView
-              data={overview}
-              onQuickAction={(t) => setTxnModal({ open: true, defaultType: t })}
-              onOpenClosing={(d) => setClosingModalDate(d || endDate)}
-            />
-          )}
+              {nav === "transactions" && (
+                <TransactionsView
+                  token={session.access_token}
+                  transactions={transactions}
+                  onNew={() => setTxnModal({ open: true, defaultType: "PURCHASE" })}
+                  onEdit={(t) => setTxnModal({ open: true, editing: t })}
+                  onRefresh={refreshData}
+                  onNeedReopen={() => setNav("reports")}
+                />
+              )}
 
-          {nav === "transactions" && (
-            <TransactionsView
-              token={session.access_token}
-              transactions={transactions}
-              onNew={() => setTxnModal({ open: true, defaultType: "PURCHASE" })}
-              onEdit={(t) => setTxnModal({ open: true, editing: t })}
-              onRefresh={refreshData}
-              onNeedReopen={() => setNav("reports")}
-            />
-          )}
+              {nav === "sales" && salesBook && <SalesBookView data={salesBook} />}
 
-          {nav === "sales" && salesBook && <SalesBookView data={salesBook} />}
+              {nav === "purchases" && purchaseBook && (
+                <SimpleTxnBookView
+                  title="Purchase Book"
+                  summaryItems={[
+                    { label: "Total Purchases", value: formatPaise(purchaseBook.total_purchases) },
+                    { label: "Credit Portion", value: formatPaise(purchaseBook.total_credit) },
+                  ]}
+                  rows={purchaseBook.rows}
+                  onNew={() => setTxnModal({ open: true, defaultType: "PURCHASE" })}
+                />
+              )}
 
-          {nav === "purchases" && purchaseBook && (
-            <SimpleTxnBookView
-              title="Purchase Book"
-              summaryItems={[
-                { label: "Total Purchases", value: formatPaise(purchaseBook.total_purchases) },
-                { label: "Credit Portion", value: formatPaise(purchaseBook.total_credit) },
-              ]}
-              rows={purchaseBook.rows}
-              onNew={() => setTxnModal({ open: true, defaultType: "PURCHASE" })}
-            />
-          )}
+              {nav === "expenses" && expenseBook && (
+                <SimpleTxnBookView
+                  title="Expense Book"
+                  summaryItems={[
+                    { label: "Total Expenses", value: formatPaise(expenseBook.total_expenses) },
+                    { label: "Expense Payable", value: formatPaise(expenseBook.total_unpaid) },
+                  ]}
+                  rows={expenseBook.rows}
+                  onNew={() => setTxnModal({ open: true, defaultType: "EXPENSE" })}
+                />
+              )}
 
-          {nav === "expenses" && expenseBook && (
-            <SimpleTxnBookView
-              title="Expense Book"
-              summaryItems={[
-                { label: "Total Expenses", value: formatPaise(expenseBook.total_expenses) },
-                { label: "Expense Payable", value: formatPaise(expenseBook.total_unpaid) },
-              ]}
-              rows={expenseBook.rows}
-              onNew={() => setTxnModal({ open: true, defaultType: "EXPENSE" })}
-            />
-          )}
+              {nav === "cash-bank" && cashBankBook && <CashBankBookView data={cashBankBook} />}
 
-          {nav === "cash-bank" && cashBankBook && <CashBankBookView data={cashBankBook} />}
+              {nav === "customer-credit" && customerBook && (
+                <PartyCreditBookView
+                  kind="CUSTOMER"
+                  token={session.access_token}
+                  data={customerBook}
+                  onNew={() => setTxnModal({ open: true, defaultType: "CREDIT_SALE" })}
+                  onRefresh={refreshData}
+                />
+              )}
 
-          {nav === "customer-credit" && customerBook && (
-            <PartyCreditBookView
-              kind="CUSTOMER"
-              token={session.access_token}
-              data={customerBook}
-              onNew={() => setTxnModal({ open: true, defaultType: "CREDIT_SALE" })}
-              onRefresh={refreshData}
-            />
-          )}
+              {nav === "supplier-credit" && supplierBook && (
+                <PartyCreditBookView
+                  kind="SUPPLIER"
+                  token={session.access_token}
+                  data={supplierBook}
+                  onNew={() => setTxnModal({ open: true, defaultType: "SUPPLIER_PAYMENT" })}
+                  onRefresh={refreshData}
+                />
+              )}
 
-          {nav === "supplier-credit" && supplierBook && (
-            <PartyCreditBookView
-              kind="SUPPLIER"
-              token={session.access_token}
-              data={supplierBook}
-              onNew={() => setTxnModal({ open: true, defaultType: "SUPPLIER_PAYMENT" })}
-              onRefresh={refreshData}
-            />
-          )}
+              {nav === "capital-other" && capitalBook && (
+                <SimpleTxnBookView
+                  title="Capital & Others"
+                  summaryItems={[
+                    { label: "Capital", value: formatPaise(capitalBook.capital_balance) },
+                    { label: "Drawings", value: formatPaise(capitalBook.drawings_balance) },
+                    { label: "Loans", value: formatPaise(capitalBook.loans_balance) },
+                    { label: "Fixed Assets", value: formatPaise(capitalBook.fixed_assets_balance) },
+                  ]}
+                  rows={capitalBook.transactions}
+                  onNew={() => setTxnModal({ open: true, defaultType: "CAPITAL_INTRODUCED" })}
+                />
+              )}
 
-          {nav === "capital-other" && capitalBook && (
-            <SimpleTxnBookView
-              title="Capital & Others"
-              summaryItems={[
-                { label: "Capital", value: formatPaise(capitalBook.capital_balance) },
-                { label: "Drawings", value: formatPaise(capitalBook.drawings_balance) },
-                { label: "Loans", value: formatPaise(capitalBook.loans_balance) },
-                { label: "Fixed Assets", value: formatPaise(capitalBook.fixed_assets_balance) },
-              ]}
-              rows={capitalBook.transactions}
-              onNew={() => setTxnModal({ open: true, defaultType: "CAPITAL_INTRODUCED" })}
-            />
-          )}
+              {nav === "reports" && overview && (
+                <ReportsView
+                  token={session.access_token}
+                  overview={overview}
+                  closings={closings}
+                  onOpenClosing={(d) => setClosingModalDate(d)}
+                  onRefresh={refreshData}
+                />
+              )}
 
-          {nav === "reports" && overview && (
-            <ReportsView
-              token={session.access_token}
-              overview={overview}
-              closings={closings}
-              onOpenClosing={(d) => setClosingModalDate(d)}
-              onRefresh={refreshData}
-            />
-          )}
-
-          {nav === "settings" && business && (
-            <SettingsView
-              token={session.access_token}
-              business={business}
-              onUpdated={refreshData}
-            />
+              {nav === "settings" && business && (
+                <SettingsView
+                  token={session.access_token}
+                  business={business}
+                  onUpdated={refreshData}
+                />
+              )}
+            </>
           )}
         </main>
       </div>
